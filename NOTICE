@@ -1,0 +1,8 @@
+Guardrail benchmark fork of VLMEvalKit
+Copyright 2026 the contributors of this fork
+
+This repository is a modified copy of VLMEvalKit (https://github.com/open-compass/VLMEvalKit,
+Apache License 2.0), forked from upstream commit 80641245e29fc4a97e538ad5ce85d1bba3ccc1cd.
+It has been modified to add guardrail evaluation (guards, guardrail datasets, statistics, licence gate).
+Every modified upstream file carries a "Modified for guardrail benchmarking" comment and is listed in
+GUARDBENCH_CHANGES.md. The upstream LICENSE is retained unchanged.

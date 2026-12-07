@@ -41,7 +41,9 @@ pip-log.txt
 pip-delete-this-directory.txt
 
 # Unit test / coverage reports
-/tests/
+# Modified for guardrail benchmarking: un-ignore tests/guardbench (see GUARDBENCH_CHANGES.md)
+/tests/*
+!/tests/guardbench/
 htmlcov/
 .tox/
 .nox/
@@ -168,6 +170,7 @@ cache_dir/*
 # Ignore data and ckpts
 *.pth
 data
+!/vlmeval/guardbench/data/
 
 # Evaluation Outputs
 outputs/*
