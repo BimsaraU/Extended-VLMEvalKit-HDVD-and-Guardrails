@@ -7,6 +7,8 @@ annotations, guard configurations that wrap a model, and paired statistics. Ever
 `vlmeval/dataset/guardbench/`, `vlmeval/vlm/guarded_vlm.py`, `scripts/guardbench/`, `tests/guardbench/`); every upstream file we
 edited is listed in [`GUARDBENCH_CHANGES.md`](../../GUARDBENCH_CHANGES.md).
 
+> Licence: Apache-2.0. Credits and third-party licences: [`CREDITS.md`](CREDITS.md).
+
 > **No results yet.** Nothing has been run on real data or real weights. Every threshold is `status: proposal`; reports say
 > "meets / misses the proposed threshold (cautious CI bound)". Fixture runs only test the harness.
 

@@ -1,8 +1,19 @@
-Guardrail benchmark fork of VLMEvalKit
+Extended VLMEvalKit - HDVD and Guardrails
 Copyright 2026 the contributors of this fork
 
-This repository is a modified copy of VLMEvalKit (https://github.com/open-compass/VLMEvalKit,
-Apache License 2.0), forked from upstream commit 80641245e29fc4a97e538ad5ce85d1bba3ccc1cd.
-It has been modified to add guardrail evaluation (guards, guardrail datasets, statistics, licence gate).
-Every modified upstream file carries a "Modified for guardrail benchmarking" comment and is listed in
-GUARDBENCH_CHANGES.md. The upstream LICENSE is retained unchanged.
+This repository is a modified copy of VLMEvalKit (https://github.com/open-compass/VLMEvalKit),
+created by the OpenCompass team and its contributors and licensed under the Apache License,
+Version 2.0 (see LICENSE, retained unchanged). It is forked from upstream commit
+80641245e29fc4a97e538ad5ce85d1bba3ccc1cd. Copyright in the upstream files remains with their
+original authors; see the upstream repository and this repository's git history.
+
+Modifications (Apache-2.0 section 4): this fork adds guardrail evaluation on top of VLMEvalKit:
+guardrail benchmark datasets, guarded model wrappers and guards, paired statistics, a licence gate,
+and MEVA/VIRAT converters. The added code is in vlmeval/guardbench/, vlmeval/dataset/guardbench/,
+vlmeval/vlm/guarded_vlm.py, scripts/guardbench/, tests/guardbench/ and docs/guardbench/. Every
+upstream file that was edited carries a "Modified for guardrail benchmarking" comment and is
+listed in GUARDBENCH_CHANGES.md. The added code is released under the same Apache License 2.0.
+
+This project is not affiliated with, endorsed by, or sponsored by OpenCompass, Kitware, OpenGVLab
+or the authors of the cited papers. Third-party datasets and model weights are NOT included and
+remain under their own licences; see docs/guardbench/CREDITS.md.

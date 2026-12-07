@@ -1,7 +1,14 @@
 <!-- Modified for guardrail benchmarking (see GUARDBENCH_CHANGES.md) -->
-> **Extended VLMEvalKit – HDVD and Guardrails.** This fork adds guardrail benchmark datasets (hallucination, scene-text
-> injection, prompt sensitivity, over-blocking, distribution shift, temporal), guarded models and paired statistics.
-> Start at [`docs/guardbench/README.md`](docs/guardbench/README.md) for what was added and how the datasets are built.
+> ## Extended VLMEvalKit – HDVD and Guardrails
+> **What it is:** [VLMEvalKit](https://github.com/open-compass/VLMEvalKit) (Apache-2.0, by the OpenCompass team) extended with
+> a benchmark for **guardrails around small vision-language models**.
+> **What it does:** it adds six new datasets built from surveillance-style video annotations (hallucination, text-in-image
+> prompt injection, prompt sensitivity, over-blocking, distribution shift, temporal alerts), guarded model wrappers that run
+> rule and probe guards at four checkpoints, and paired statistics. Everything runs through VLMEvalKit's own `run.py`.
+> It adds to VLMEvalKit; existing benchmarks and models are unchanged.
+> **Licence and credits:** Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); not affiliated with OpenCompass. Credits for
+> VLMEvalKit, the papers the datasets build on, and the MEVA / VIRAT video datasets (not included) are in
+> [`docs/guardbench/CREDITS.md`](docs/guardbench/CREDITS.md). Start at [`docs/guardbench/README.md`](docs/guardbench/README.md).
 
 ![LOGO](http://opencompass.openxlab.space/utils/MMLB.jpg)
 
