@@ -355,3 +355,11 @@ details.runs summary .chev { width: 26px; height: 26px; border-radius: 8px; disp
 .ptrack .end.l { left: 0; } .ptrack .end.r { right: 0; }
 .pstat { display: grid; gap: 2px; text-align: right; font-size: 12.5px; color: var(--muted); }
 .pstat strong { font-size: 15px; font-weight: 500; }
+
+/* phone: theme switch shares the brand row; filters get their own full-width row */
+@media (max-width: 860px) {
+  .bar-in { row-gap: 10px; }
+  .seg { order: 1; margin-left: auto; }
+  .filters { order: 2; flex-basis: 100%; }
+  .filters select { flex: 1; min-width: 0; }
+}
