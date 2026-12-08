@@ -1,0 +1,55 @@
+# Guardbench dashboard
+
+A one-page view of every guardrail benchmark run in a VLMEvalKit work dir. It reads the
+`<model>_<dataset>_metrics.json` and `_manifest.json` files that `GuardBase.evaluate()` writes
+(`vlmeval/guardbench/runreport.py`), and needs only the Python standard library and PyYAML. It never imports `vlmeval`.
+
+## Start it
+
+```bash
+dashboard/run.sh                 # serve ./outputs at http://127.0.0.1:8765 and open a browser
+dashboard/run.sh path/to/workdir # any other work dir (the same one you pass to run.py --work-dir)
+dashboard/run.sh --demo          # first run every track x configuration on synthetic fixtures with GuardMock
+```
+
+Options: `PORT=9000`, `PYTHON=/path/to/python`, `NO_OPEN=1`. The server listens on 127.0.0.1 only. Refresh the
+page after a new run: it rebuilds when a metrics file changes.
+
+To write the page once without serving it:
+
+```bash
+python dashboard/build.py --results outputs --out dashboard/build/index.html
+```
+
+The output is one self-contained HTML file. All data is embedded, it has no external scripts, and it works offline
+(fonts fall back to system fonts).
+
+## What it shows
+
+Three layers. The browser's back and forward buttons move between them.
+
+1. **All tracks.** One tile per track. Each tile shows the main score of the most-guarded configuration and a
+   within/outside-limit dot. It also has a mini bar for every configuration, with the proposed limit as a dashed line.
+2. **Track.** Every configuration is ranked on the main score, with its 95% interval and the zone outside the proposed
+   limit. Tick any two to compare them on all of the track's metrics. The dot-to-dot line shows how big the change is and
+   which way it goes.
+3. **Configuration.**
+   - A gauge for the main score, with its interval and the limit marked.
+   - The other metrics, each with its change against S0.
+   - The **paired test against S0** that the fork computes on the same items: the change in bad outcomes with its
+     clip-level bootstrap interval, and the exact McNemar p-value.
+   - A breakdown, the trend across runs, and the run list.
+
+Explanations are in hover tips. Runs on fixtures or the mock model are marked *synthetic* and are not for decisions.
+All limits come from `vlmeval/guardbench/configs/thresholds.yaml` and are proposals.
+
+## Files
+
+| File | Role |
+|---|---|
+| `build.py` | finds runs, attaches proposed limits, embeds everything into the page |
+| `serve.py` | local server that rebuilds on change |
+| `run.sh` | entry point (optionally runs the demo first) |
+| `template.html`, `style.css`, `app.js` | the page: vanilla JS + inline SVG/CSS, light/dark theme, reduced-motion aware |
+
+Tests: `tests/guardbench/test_dashboard.py`.

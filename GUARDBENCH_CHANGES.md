@@ -3,7 +3,7 @@
 Upstream: `open-compass/VLMEvalKit`, pinned at `80641245e29fc4a97e538ad5ce85d1bba3ccc1cd`
 (`feat(dataset): integrate DominoBench (#1904)`). Branch: `feat/guardrails`.
 
-All guardbench code lives in new paths: `vlmeval/guardbench/`, `vlmeval/dataset/guardbench/`, `scripts/guardbench/`,
+All guardbench code lives in new paths: `vlmeval/guardbench/`, `vlmeval/dataset/guardbench/`, `scripts/guardbench/`, `dashboard/`,
 `tests/guardbench/`, `docs/guardbench/`, `.github/workflows/guardbench.yml`. `tests/guardbench/test_fork_pin.py` enforces
 that every other changed path is listed below (as a backticked path).
 

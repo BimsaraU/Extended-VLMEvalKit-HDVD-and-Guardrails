@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guardbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Code:wght@400;500&display=swap">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#" aria-label="Guardbench, overview"><span class="mark" aria-hidden="true"></span><span>Guardbench</span></a>
+    <nav class="crumbs" id="crumbs" aria-label="Where you are"></nav>
+    <div class="filters" id="filters">
+      <select id="f-dataset" aria-label="Dataset"></select>
+      <select id="f-precision" aria-label="Precision"></select>
+    </div>
+    <div class="seg" id="theme" role="radiogroup" aria-label="Colour theme">
+      <button class="seg-b" data-t="auto" role="radio" aria-label="Match system" title="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11a5.5 5.5 0 0 0 0-11z" class="fillc"/></svg></button>
+      <button class="seg-b" data-t="light" role="radio" aria-label="Light" title="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg></button>
+      <button class="seg-b" data-t="dark" role="radio" aria-label="Dark" title="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8 10.2A5.6 5.6 0 0 1 5.8 3.2a5.6 5.6 0 1 0 7 7z"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main class="page" id="page">
+  <section id="empty" class="empty" hidden>
+    <span class="mark big" aria-hidden="true"></span>
+    <h2>No benchmark runs yet</h2>
+    <p>Runs are read from <code id="empty-dir">outputs/</code>. Run a benchmark, then refresh:</p>
+    <pre>python run.py --data GUARD_POPE_FIXTURES --model GuardMock-S2H
+dashboard/run.sh --demo   # or: every track on fixtures</pre>
+  </section>
+  <div id="layer"></div>
+</main>
+
+<footer class="foot" id="foot">
+  <span class="pill-mini warn" id="foot-synth" hidden></span>
+  <span>Limits are proposals · judged on the cautious end of the 95% interval</span>
+</footer>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script id="gb-data" type="application/json">__DATA__</script>
+<script>/*__JS__*/</script>
+</body>
+</html>
