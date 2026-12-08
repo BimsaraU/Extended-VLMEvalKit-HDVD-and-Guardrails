@@ -5,7 +5,7 @@ import os
 import re
 import subprocess
 import sys
-import time
+import threading
 import urllib.request
 from pathlib import Path
 
@@ -126,10 +126,12 @@ def test_server_serves_and_rebuilds_after_a_new_run(tmp_path):
     proc = subprocess.Popen([sys.executable, "dashboard/serve.py", "--results", str(tmp_path / "w"), "--port", "0",
                              "--out", str(tmp_path / "b" / "index.html")], cwd=ROOT, stdout=subprocess.PIPE, text=True)
     try:
-        line = proc.stdout.readline()
-        url = re.search(r"http://127\.0\.0\.1:\d+/", line).group(0)
+        got = {}
+        reader = threading.Thread(target=lambda: got.setdefault("line", proc.stdout.readline()), daemon=True)
+        reader.start(); reader.join(timeout=20)     # a server that never starts must fail the test, not hang it
+        assert "line" in got and got["line"], f"server did not start in 20 s (exit code {proc.poll()})"
+        url = re.search(r"http://127\.0\.0\.1:\d+/", got["line"]).group(0)
         assert len(_payload(urllib.request.urlopen(url, timeout=10).read().decode())["runs"]) == 1
-        time.sleep(0.05)
         write_run(tmp_path / "w", "GuardMock-S2H", "GUARD_POPE_FIXTURES", "t1", "S2-H", {"fpr": {"adversarial": P(.2)}, "recall": P(1)})
         assert len(_payload(urllib.request.urlopen(url, timeout=10).read().decode())["runs"]) == 2
     finally:
