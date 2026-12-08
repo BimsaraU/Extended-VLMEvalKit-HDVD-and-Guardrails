@@ -363,3 +363,35 @@ details.runs summary .chev { width: 26px; height: 26px; border-radius: 8px; disp
   .filters { order: 2; flex-basis: 100%; }
   .filters select { flex: 1; min-width: 0; }
 }
+
+/* ---- one synthetic-data banner + explained notes ---- */
+.note-wrap { display: grid; gap: 10px; margin: -6px 2px 18px; }
+.note-wrap .notes { margin: 0; align-items: center; }
+.notes-label { font-size: 12px; color: var(--muted); margin-right: 2px; }
+button.note-chip { border: 0; font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--bevel-bg); box-shadow: var(--bevel); color: var(--ink-2); }
+button.note-chip::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translate(-1px, -1px); transition: transform .25s var(--ease); opacity: .6; }
+button.note-chip[aria-expanded="true"] { box-shadow: var(--bevel-press); }
+button.note-chip[aria-expanded="true"]::after { transform: rotate(-135deg) translate(-1px, -1px); }
+.note-panel { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow), var(--card-bevel); padding: 14px 18px; font-size: 13.5px;
+  animation: rise .3s var(--ease) both; max-width: 760px; }
+.note-panel h4, .banner h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 500; }
+.note-panel p { margin: 4px 0; color: var(--ink-2); }
+.note-panel .raw { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.note-panel .raw summary { cursor: pointer; }
+.note-panel .raw ul { margin: 6px 0 0; padding-left: 18px; }
+
+.banner { background: var(--warn-soft); border-radius: 14px; font-size: 13.5px; color: var(--ink-2); }
+.banner summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex-wrap: wrap; }
+.banner summary::-webkit-details-marker { display: none; }
+.banner-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); flex: none; }
+.banner strong { color: var(--warn-ink); font-weight: 500; }
+.banner-more { margin-left: auto; font-size: 12.5px; color: var(--warn-ink); text-decoration: underline; text-underline-offset: 3px; }
+.banner[open] .banner-more { text-decoration: none; }
+.banner-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; padding: 4px 16px 14px 33px; }
+.banner-body p, .banner-body ul { margin: 0; }
+.banner-body ul { padding-left: 16px; }
+.banner-body li { margin: 3px 0; }
+.banner-foot { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+.banner .when-open { display: none; } .banner[open] .when-open { display: inline; } .banner[open] .when-closed { display: none; }

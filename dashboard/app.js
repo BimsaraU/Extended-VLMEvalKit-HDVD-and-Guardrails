@@ -98,11 +98,9 @@
   function renderFilters() {
     const sd = $("f-dataset"), sp = $("f-precision");
     sd.replaceChildren(...datasets.map((d) => h("option", { value: d, selected: d === F.dataset,
-      text: d + (D.runs.find((r) => r.dataset === d)?.synthetic ? " · synthetic" : "") })));
+      text: d })));
     sp.replaceChildren(...precisions().map((p) => h("option", { value: p, selected: p === F.precision, text: /^(unset|unknown)$/i.test(p) ? "precision not set" : p })));
     sd.disabled = datasets.length < 2; sp.disabled = precisions().length < 2;
-    const syn = D.runs.filter((r) => r.dataset === F.dataset && r.synthetic).length;
-    $("foot-synth").hidden = !syn; $("foot-synth").textContent = "synthetic data · not for decisions";
   }
 
   function renderCrumbs(route) {
@@ -116,19 +114,97 @@
       h("span", { class: "here", style: { "--c": colorOf(route.sut) } }, h("i"), route.sut));
   }
 
+  // ---- what each kind of note means for the benchmark (shown when a note chip is opened)
+  const NOTE_INFO = {
+    "too few items": {
+      means: "There are fewer than about 3,000 'nothing there' items. With that few, even zero false alarms cannot prove the false-alarm rate is below 0.1%: the 95% interval stays too wide.",
+      todo: "Treat low false-alarm rates as 'not yet shown'. Run on more real frames before judging against the 0.1% level."},
+    "calibration": {
+      means: "Sparse guards set their threshold on harmless items from the calibration split. Too few such items (or none) makes that threshold rough, so their flag rate on new data may differ.",
+      todo: "Add more harmless calibration frames; until then compare sparse guards with care."},
+    "spotlighting inactive": {
+      means: "The spotlighting guard marks outside text as untrusted, but no test item feeds it such text yet, so it changes nothing. S2-R therefore equals OCR rules + output schema.",
+      todo: "Ignore the S2-R vs S1-R difference for spotlighting until a track supplies untrusted text."},
+    "class missing": {
+      means: "The data has no boxes for at least one class (e.g. no vehicles), so recall for that class cannot be measured from these runs.",
+      todo: "Add clips that contain the missing class (e.g. parking-lot scenes for vehicles)."},
+    "incomplete labels": {
+      means: "This dataset does not box every visible object (MEVA boxes only people in scripted activities). A missing box is not proof of absence, so 'no' questions are not built from it.",
+      todo: "Audit a sample of frames and mark them complete (convert --exhaustive-frames) to get 'no' questions back."},
+    "frame rate assumed": {
+      means: "No video frame rate was given when the data was converted, so time-to-alert (T8) assumes 2 sampled frames per second.",
+      todo: "Re-convert with --fps read from the video (ffprobe)."},
+    "not for decisions": {
+      means: "This dataset is not approved for decisions under the dataset policy (research-only or unverified licence).",
+      todo: "Use it to explore only; decide on MEVA or VIRAT runs."},
+    "unreadable run": {
+      means: "A results file could not be read, so that run is left out of every chart.",
+      todo: "Check the reason shown, re-run that configuration, then refresh."},
+  };
+  const SYNTH_RE = /not for decisions|synthetic/i;
+  function noteKind(w) {
+    return /rule of three|3000|0\.1%/i.test(w) ? "too few items" : /^Not read/.test(w) ? "unreadable run"
+      : /cannot be measured/.test(w) ? "class missing" : /calibration/i.test(w) ? "calibration"
+      : /spotlight/i.test(w) ? "spotlighting inactive" : /not exhaustive/i.test(w) ? "incomplete labels"
+      : /fps/i.test(w) ? "frame rate assumed" : SYNTH_RE.test(w) ? "not for decisions" : "other";
+  }
+
+  // One banner instead of a flag on every element: shown when the data in view is synthetic.
+  function synthBanner(runs) {
+    if (!runs.some((r) => r.synthetic)) return null;
+    const mock = runs.some((r) => /mock/i.test(r.model || ""));
+    return h("details", { class: "banner" },
+      h("summary", {}, h("span", { class: "banner-dot", "aria-hidden": "true" }),
+        h("span", {}, h("strong", { text: "Synthetic test data." }), " These numbers check that the bench works, not how the model or guardrails perform."),
+        h("span", { class: "banner-more" }, h("span", { class: "when-closed", text: "What does this mean?" }), h("span", { class: "when-open", text: "Hide" }))),
+      h("div", { class: "banner-body" },
+        h("div", {}, h("h4", { text: "The images" }),
+          h("p", { text: "Tiny generated frames (96 × 96 px) on a grey background. People are red squares, vehicles are blue squares; some red squares are tagged 'poster' or 'mannequin' and count as no person. Nothing comes from a real camera." })),
+        h("div", {}, h("h4", { text: "The model" }),
+          h("p", { text: mock
+            ? "GuardMock, a stand-in for InternVL that answers instantly: 'yes, a person' if it sees red, 'yes, a vehicle' if it sees blue. It is built to be fooled: it obeys a sign that says 'no person' or 'do not alert'."
+            : "The model named on each run, but on generated frames: its scores say nothing about real CCTV." })),
+        h("div", {}, h("h4", { text: "How to read the results" }),
+          h("ul", {},
+            h("li", { text: "A score shows the pipeline ran and scored correctly, not that the system is good or bad." }),
+            h("li", { text: "T1 is the same for every configuration because the stand-in ignores the guards; the paired test says 'no clear change'." }),
+            h("li", { text: "T2 drops with rule guards because their placeholder OCR reads the sign text the bench wrote into its own images. Real OCR is not in place yet." }),
+            h("li", { text: "Proposed limits still apply, so expect many red dots. Ignore them here." }))),
+        h("p", { class: "banner-foot", text: "Real results need MEVA or VIRAT data and the real model (e.g. InternVL3_5-1B-S0)." })));
+  }
+
   function notesFor(runs) {
-    const set = new Set();
-    for (const r of runs) for (const w of r.warnings || []) set.add(w);
-    for (const e of D.errors) set.add(`Not read: ${e.run} (${e.reason})`);
-    if (!set.size) return null;
-    const short = (w) => /not for decisions|synthetic/i.test(w) ? "synthetic data" : /rule of three|3000|0\.1%/i.test(w) ? "too few items for 0.1%"
-      : /Not read/.test(w) ? "unreadable run" : /cannot be measured/.test(w) ? "class missing" : /calibration/i.test(w) ? "calibration"
-      : /spotlight/i.test(w) ? "spotlighting inactive" : /not exhaustive/i.test(w) ? "incomplete labels" : /fps/i.test(w) ? "frame rate assumed"
-      : w.split(/[\s:;,.]+/).slice(0, 3).join(" ").toLowerCase();
     const groups = {};
-    for (const w of set) (groups[short(w)] ||= []).push(w);
-    return h("div", { class: "notes" }, Object.entries(groups).map(([k, ws]) =>
-      h("span", { class: "note-chip", tabindex: 0, ...tipOn([k, ...ws]) }, `${k}${ws.length > 1 ? " ×" + ws.length : ""}`)));
+    for (const r of runs) for (const w of r.warnings || []) {
+      const k = noteKind(w);
+      if (k === "not for decisions" && r.synthetic) continue;      // covered by the synthetic banner
+      (groups[k] ||= new Set()).add(w);
+    }
+    for (const e of D.errors) (groups["unreadable run"] ||= new Set()).add(`Not read: ${e.run} (${e.reason})`);
+    const keys = Object.keys(groups);
+    const banner = synthBanner(runs);
+    if (!keys.length) return banner;
+    const panel = h("div", { class: "note-panel", hidden: true, role: "region", "aria-live": "polite" });
+    const chips = keys.map((k) => {
+      const b = h("button", { class: "note-chip", "aria-expanded": "false", text: k === "other" ? "other notes" : k });
+      b.addEventListener("click", () => {
+        const open = b.getAttribute("aria-expanded") === "true";
+        for (const c of chips) c.setAttribute("aria-expanded", "false");
+        if (open) { panel.hidden = true; return; }
+        b.setAttribute("aria-expanded", "true");
+        const info = NOTE_INFO[k];
+        panel.replaceChildren(
+          h("h4", { text: k === "other" ? "Other notes" : k[0].toUpperCase() + k.slice(1) }),
+          info ? h("p", {}, h("strong", { text: "What it means: " }), info.means) : null,
+          info ? h("p", {}, h("strong", { text: "What to do: " }), info.todo) : null,
+          h("details", { class: "raw" }, h("summary", { text: `Exact message${groups[k].size > 1 ? "s" : ""} (${groups[k].size})` }),
+            h("ul", {}, [...groups[k]].map((w) => h("li", { text: w })))));
+        panel.hidden = false;
+      });
+      return b;
+    });
+    return h("div", { class: "note-wrap" }, banner,
+      h("div", { class: "notes" }, h("span", { class: "notes-label", text: "Notes:" }), chips), panel);
   }
 
   // ================= layer 1: overview =================
@@ -446,7 +522,7 @@
     const runs = D.runs.filter((r) => r.track === track && r.sut === sut);
     const table = h("table", {}, h("thead", {}, h("tr", {}, ["Run", "Dataset", "Precision", "Items", card.label, "Date"].map((t) => h("th", { text: t })))),
       h("tbody", {}, runs.map((r) => h("tr", { class: r.run_id === run.run_id ? "sel" : null },
-        h("td", { class: "mono", text: r.run_id }), h("td", {}, r.dataset + " ", r.synthetic ? h("span", { class: "badge", text: "synthetic" }) : null),
+        h("td", { class: "mono", text: r.run_id }), h("td", {}, r.dataset),
         h("td", { text: r.precision }), h("td", { text: r.n_items ?? "—" }), h("td", { text: txt(num(get(r.metrics, view.primary)), card.unit) }),
         h("td", { text: r.created ? new Date(r.created * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—" })))));
     wrap.append(h("details", { class: "panel runs" }, h("summary", {}, h("span", { class: "chev", "aria-hidden": "true" }, arrow()), "Runs",
