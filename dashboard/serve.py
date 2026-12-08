@@ -6,7 +6,6 @@ Binds to 127.0.0.1 only. Each page load checks the work dir; if any metrics file
 so a browser refresh after a run shows it. Standard library + PyYAML only.
 """
 from __future__ import annotations
-
 import argparse
 import http.server
 import sys

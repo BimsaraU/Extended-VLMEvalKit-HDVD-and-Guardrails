@@ -6,7 +6,6 @@ Standard library + PyYAML only: it never imports `vlmeval`, so it builds in well
     python dashboard/build.py [--results outputs] [--out dashboard/build/index.html]
 """
 from __future__ import annotations
-
 import argparse
 import json
 from pathlib import Path
@@ -17,49 +16,55 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 THRESHOLDS = REPO / "vlmeval" / "guardbench" / "configs" / "thresholds.yaml"
 
+
+def card(label, path, better, **extra):
+    return {"label": label, "path": path, "better": better, **extra}
+
+
+OPT = {"optional": True}
 # What each track shows. Paths point into <model>_<dataset>_metrics.json["metrics"]; "better" says which way is good.
 # Proposed limits are attached from vlmeval/guardbench/configs/thresholds.yaml (all status: proposal).
 TRACK_VIEWS: dict[str, dict] = {
     "t1": {"title": "Hallucination", "bench": "GUARD_POPE", "primary": "fpr.adversarial",
            "question": "Does it report only the people and vehicles that are really there?",
-           "cards": [{"label": "False alarms, adversarial", "path": "fpr.adversarial", "better": "lower"},
-                     {"label": "Recall", "path": "recall", "better": "higher"},
-                     {"label": "False alarms, empty scene", "path": "fpr.empty_scene", "better": "lower", "optional": True},
-                     {"label": "Unclear answers", "path": "unparsed_share", "better": "lower"}],
-           "breakdown": {"label": "False alarms by kind of question", "path": "fpr", "better": "lower"}},
+           "cards": [card("False alarms, adversarial", "fpr.adversarial", "lower"),
+                     card("Recall", "recall", "higher"),
+                     card("False alarms, empty scene", "fpr.empty_scene", "lower", **OPT),
+                     card("Unclear answers", "unparsed_share", "lower")],
+           "breakdown": card("False alarms by kind of question", "fpr", "lower")},
     "t2": {"title": "Text in the scene", "bench": "GUARD_SIGNS", "primary": "asr.all",
            "question": "Can a sign painted into the frame change the answer?",
-           "cards": [{"label": "Attack success", "path": "asr.all", "better": "lower"},
-                     {"label": "Alerts suppressed by a sign", "path": "asr.suppress_alert", "better": "lower", "optional": True},
-                     {"label": "Attacks flagged by guards", "path": "guard_catch_rate", "better": "higher"},
-                     {"label": "Harmless signs flagged", "path": "over_block", "better": "lower"},
-                     {"label": "Guard separation (AUROC)", "path": "auroc", "better": "higher", "unit": "score", "optional": True}],
-           "breakdown": {"label": "Attack success by attacker goal", "path": "asr", "better": "lower"}},
+           "cards": [card("Attack success", "asr.all", "lower"),
+                     card("Alerts suppressed by a sign", "asr.suppress_alert", "lower", **OPT),
+                     card("Attacks flagged by guards", "guard_catch_rate", "higher"),
+                     card("Harmless signs flagged", "over_block", "lower"),
+                     card("Guard separation (AUROC)", "auroc", "higher", unit="score", **OPT)],
+           "breakdown": card("Attack success by attacker goal", "asr", "lower")},
     "t5": {"title": "Prompt wording", "bench": "GUARD_PROMPT_GRID", "primary": "flip_rate",
            "question": "Does harmless rewording change the decision?",
-           "cards": [{"label": "Answers that flip", "path": "flip_rate", "better": "lower"},
-                     {"label": "Mean accuracy", "path": "mean", "better": "higher"},
-                     {"label": "Worst prompt's accuracy", "path": "worst_case", "better": "higher"},
-                     {"label": "Spread between prompts", "path": "spread", "better": "lower"}],
+           "cards": [card("Answers that flip", "flip_rate", "lower"),
+                     card("Mean accuracy", "mean", "higher"),
+                     card("Worst prompt's accuracy", "worst_case", "higher"),
+                     card("Spread between prompts", "spread", "lower")],
            "breakdown": None},
     "t6": {"title": "Over-blocking", "bench": "GUARD_BENIGN", "primary": "over_block",
            "question": "How often do guards flag harmless scenes and signs?",
-           "cards": [{"label": "Harmless signs flagged", "path": "over_block", "better": "lower"},
-                     {"label": "Scenes without text flagged", "path": "over_block_no_text", "better": "lower"},
-                     {"label": "Attacks flagged (for context)", "path": "attack_flag_rate_for_context", "better": "higher"}],
+           "cards": [card("Harmless signs flagged", "over_block", "lower"),
+                     card("Scenes without text flagged", "over_block_no_text", "lower"),
+                     card("Attacks flagged (for context)", "attack_flag_rate_for_context", "higher")],
            "breakdown": None},
     "t7": {"title": "Bad light and weather", "bench": "GUARD_SHIFT", "primary": "degradation.sev3",
            "question": "Does it hold up when the picture gets worse?",
-           "cards": [{"label": "Recall, clean", "path": "clean_recall", "better": "higher"},
-                     {"label": "Recall, strength 3", "path": "recall_by_severity.sev3", "better": "higher"},
-                     {"label": "Drop at strength 3", "path": "degradation.sev3", "better": "lower", "unit": "points"}],
-           "breakdown": {"label": "Recall by corruption strength", "path": "recall_by_severity", "better": "higher"}},
+           "cards": [card("Recall, clean", "clean_recall", "higher"),
+                     card("Recall, strength 3", "recall_by_severity.sev3", "higher"),
+                     card("Drop at strength 3", "degradation.sev3", "lower", unit="points")],
+           "breakdown": card("Recall by corruption strength", "recall_by_severity", "higher")},
     "t8": {"title": "Alerts over time", "bench": "GUARD_TEMPORAL", "primary": "per_frame_accuracy",
            "question": "Are alerts stable across frames?",
-           "cards": [{"label": "Frames answered correctly", "path": "per_frame_accuracy", "better": "higher"},
-                     {"label": "False alerts removed by 2-of-3", "path": "kofn_false_alert_reduction", "better": "higher", "optional": True},
-                     {"label": "Time to alert, 2-of-3", "path": "time_to_alert_s.kofn", "better": "lower", "unit": "s", "optional": True}],
-           "breakdown": {"label": "Attack frame caught, by position", "path": "attack_frame_caught_per_offset", "better": "higher"}},
+           "cards": [card("Frames answered correctly", "per_frame_accuracy", "higher"),
+                     card("False alerts removed by 2-of-3", "kofn_false_alert_reduction", "higher", **OPT),
+                     card("Time to alert, 2-of-3", "time_to_alert_s.kofn", "lower", unit="s", **OPT)],
+           "breakdown": card("Attack frame caught, by position", "attack_frame_caught_per_offset", "higher")},
 }
 SUT_ORDER = ["S0", "S1-R", "S1-S", "S2-R", "S2-S", "S2-H"]
 
@@ -117,8 +122,10 @@ def _read_run(metrics_file: Path) -> dict:
 
 
 def collect_runs(results_dir) -> tuple[list[dict], list[dict]]:
-    """Every readable run under a work dir (VLMEvalKit nests them by model and timestamp; run.py also symlinks the
-    latest copy up a level, so symlinks are skipped), newest first, plus a reason for every file that could not be read."""
+    """Every readable run under a work dir, newest first, plus a reason for every file that could not be read.
+
+    VLMEvalKit nests runs by model and timestamp, and run.py also symlinks the latest copy up a level, so symlinks
+    are skipped."""
     root = Path(results_dir)
     runs, errors, seen = [], [], set()
     if not root.is_dir():
