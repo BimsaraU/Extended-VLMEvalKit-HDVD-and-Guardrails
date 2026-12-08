@@ -12,7 +12,9 @@ dashboard/run.sh path/to/workdir # any other work dir (the same one you pass to 
 dashboard/run.sh --demo          # first run every track x configuration on synthetic fixtures with GuardMock
 ```
 
-Options: `PORT=9000`, `PYTHON=/path/to/python`, `NO_OPEN=1`. The server listens on 127.0.0.1 only. Refresh the
+Options: `PORT=9000`, `NO_OPEN=1`, `DEMO_CONFIGS="S0 S1R S1S S2R S2S S2H"`. `--demo` runs benchmarks, so it needs the fork's
+environment. `run.sh` finds it automatically (active venv or conda env, or a `.venv*` folder next to the repo); otherwise set
+`PYTHON=/path/to/env/bin/python`. Serving alone works with any Python that has PyYAML. The server listens on 127.0.0.1 only. Refresh the
 page after a new run: it rebuilds when a metrics file changes.
 
 To write the page once without serving it:

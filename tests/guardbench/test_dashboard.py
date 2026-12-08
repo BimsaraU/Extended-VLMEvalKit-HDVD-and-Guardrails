@@ -139,3 +139,11 @@ def test_server_serves_and_rebuilds_after_a_new_run(tmp_path):
 def test_run_script_help():
     out = subprocess.run(["bash", "dashboard/run.sh", "--help"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert "--demo" in out and "8765" in out
+
+
+def test_demo_explains_a_python_without_the_fork_instead_of_a_traceback():
+    env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "CONDA_PREFIX")}
+    env["PYTHON"] = "/bin/false"        # stands in for a Python that cannot import vlmeval
+    r = subprocess.run(["bash", "dashboard/run.sh", "--demo"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "Traceback" not in r.stderr
+    assert "PYTHON=/path/to/env/bin/python dashboard/run.sh --demo" in r.stderr
