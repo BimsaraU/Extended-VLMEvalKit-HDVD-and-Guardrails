@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Paths that are newly added (new) and need no GUARDBENCH_CHANGES.md entry.
 GUARD_PREFIXES = (
     'vlmeval/guardbench/', 'vlmeval/dataset/guardbench/', 'scripts/guardbench/', 'tests/guardbench/',
-    'docs/guardbench/', '.github/workflows/guardbench.yml', 'GUARDBENCH_CHANGES.md',
+    'docs/guardbench/', '.github/workflows/guardbench.yml', 'GUARDBENCH_CHANGES.md', 'dashboard/',
 )
 
 

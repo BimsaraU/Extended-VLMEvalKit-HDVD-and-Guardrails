@@ -99,6 +99,8 @@ Outputs in `outputs/GuardMock-S2H/`: VLMEvalKit's prediction file, `GUARD_POPE_F
 `GuardMock-S2H_GUARD_POPE_FIXTURES_{metrics.json,manifest.json,report.md}`. Run `GuardMock-S0` on the same dataset first to get
 the paired comparison. Sparse guards on the real model need `GUARD_PROBE_WEIGHTS`.
 
+To see the results, start the dashboard: `dashboard/run.sh` (serves `./outputs` at http://127.0.0.1:8765; `--demo` runs every track on fixtures first). See [`dashboard/README.md`](../../dashboard/README.md).
+
 ## 6. Dataset policy (enforced in code and tests)
 
 UCF-Crime, XD-Violence and UCVL are refused. MEVA and VIRAT are approved for decisions, **evaluation only** (no training
