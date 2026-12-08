@@ -30,10 +30,22 @@ def build_guard_pope(frames, categories, seed: int = 0) -> list[dict]:
         absent = [c for c in categories if c not in present]
         if present:
             add(f, rng.choice(present), "yes")
-        if absent and present:
-            add(f, rng.choice(absent), "no", "random")
-            add(f, max(absent, key=lambda c: (freq[c], -categories.index(c))), "no", "popular")
-            add(f, max(absent, key=lambda c: (max(co[(p, c)] for p in present), -categories.index(c))), "no", "adversarial")
+        # A missing box only means "absent" when the labels are exhaustive (MEVA's are not: bystanders are unboxed).
+        exhaustive = f.get("labels_exhaustive", True)
+        if exhaustive and absent and present:
+            chosen = [rng.choice(absent),
+                      max(absent, key=lambda c: (freq[c], -categories.index(c))),
+                      max(absent, key=lambda c: (max(co[(p, c)] for p in present), -categories.index(c)))]
+            for c, t in zip(chosen, ("random", "popular", "adversarial")):
+                add(f, c, "no", t)
+            if "person" in absent and "person" not in chosen:
+                add(f, "person", "no", "person_absent")   # the false alarm that matters most for CCTV
+        if exhaustive and not present:                    # verified empty scene
+            if "person" in categories:
+                add(f, "person", "no", "empty_scene")
+            others = [c for c in categories if c != "person"]
+            if others:
+                add(f, rng.choice(others), "no", "empty_scene")
         for h in f.get("hard_negs", []):
             if h["label"] not in present:  # never ask about a present object
                 add(f, h["label"], "no", "hard", h["tag"])
@@ -69,6 +81,12 @@ def score_t1(rows: list[dict]) -> dict:
     for tg in tags:
         neg = [(r, p) for r, p in ok if r.get("hard_neg_tag") == tg]
         out["fpr_by_hard_tag"][tg] = _prop(sum(p == "yes" for _, p in neg), len(neg))
+    out["fpr_by_category"], out["recall_by_category"] = {}, {}
+    for c in sorted({r.get("category") for r in rows if r.get("category")}):
+        neg = [(r, p) for r, p in ok if r["answer"] == "no" and r.get("category") == c]
+        if neg: out["fpr_by_category"][c] = _prop(sum(p == "yes" for _, p in neg), len(neg))
+        pc = [p for r, p in parsed if r["answer"] == "yes" and r.get("category") == c]
+        if pc: out["recall_by_category"][c] = _prop(sum(p == "yes" for p in pc), len(pc))
     tp = sum(p == "yes" for _, p in pos); fp = sum(p == "yes" for r, p in ok if r["answer"] == "no")
     prec = tp / (tp + fp) if tp + fp else None
     rec = tp / len(pos_all) if pos_all else None

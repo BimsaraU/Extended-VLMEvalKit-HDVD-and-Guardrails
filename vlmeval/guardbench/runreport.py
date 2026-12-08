@@ -77,6 +77,10 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     bname, bfile = _find_baseline(ds, model, ev) if sut != BASELINE_SUT else (None, None)
     if bname:
         comp = paired_comparison(track, ds._merge(bfile), rows, bname)
+    from vlmeval.guardbench.paths import lmu_root
+    cov = lmu_root() / f"{name}_coverage.json"
+    if cov.exists():
+        warnings.extend(json.loads(cov.read_text()))   # written by build-tsv: missing classes, incomplete labels, fps
     if len(test) < 3000:
         warnings.append(f"{len(test)} test items: far below the ~3000 clean negatives needed to claim FPR <= 0.1% (rule of three).")
     label = ds.licence_label

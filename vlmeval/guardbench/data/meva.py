@@ -61,12 +61,15 @@ def camera_of(clip: str) -> str:
     return parts[-1] if len(parts) >= 5 else clip
 
 
-def convert(annotations_dir, *, stride: int, min_box_area: int = 0, ext: str = "jpg") -> dict:
+def convert(annotations_dir, *, stride: int, min_box_area: int = 0, ext: str = "jpg", fps: float | None = None) -> dict:
     geoms = sorted(Path(annotations_dir).rglob("*.geom.yml"))
     if not geoms:
         raise FileNotFoundError(f"no *.geom.yml files under {annotations_dir}")
     doc = common.new_doc("meva", VOCAB, "MEVA KPF geom.yml + types.yml",
-                         {"stride": stride, "min_box_area": min_box_area, "frame_base": "0 (UNVERIFIED)"})
+                         {"stride": stride, "min_box_area": min_box_area, "frame_base": "0 (boxes align when drawn, 2026-12-07)"},
+                         labels_exhaustive=False, fps=fps,
+                         labels_note="MEVA boxes only actors in annotated activities; bystanders are unlabelled "
+                                     "(seen on 2026-12-07). Use common.mark_exhaustive() after a human audit.")
     for g in geoms:
         clip = g.name[: -len(".geom.yml")]
         t = g.with_name(clip + ".types.yml")

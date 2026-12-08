@@ -10,11 +10,18 @@ from vlmeval.guardbench.testing.fixtures_gen import HARD_TAGS
 DOC_VERSION = "frames-v1"
 
 
-def new_doc(dataset: str, vocab: list[str], source: str, params: dict) -> dict:
+def new_doc(dataset: str, vocab: list[str], source: str, params: dict, *, labels_exhaustive: bool = True,
+            labels_note: str = "", fps: float | None = None) -> dict:
+    """labels_exhaustive: True only if every visible object of a vocabulary class has a box. When False,
+    a missing box does not mean the object is absent, so no 'absent' question may be built from it."""
     info = check_dataset(dataset)  # LICENCE GATE: raises for excluded datasets
+    stride = params.get("stride")
     return {"meta": {"format": DOC_VERSION, "dataset": info.key, "licence_label": info.label,
                      "evaluation_only": info.evaluation_only, "vocabulary": list(vocab), "source": source,
-                     "params": params, "stats": {}},
+                     "params": params, "stats": {"boxes_by_label": {c: 0 for c in vocab}},
+                     "labels_exhaustive": labels_exhaustive, "labels_note": labels_note,
+                     "video_fps": fps, "sample_fps": (fps / stride) if (fps and stride) else None,
+                     "missing_classes": list(vocab)},
             "frames": []}
 
 
@@ -43,7 +50,22 @@ def add_clip(doc: dict, *, clip: str, camera: str, video: str, boxes_by_frame: d
                 for o in boxes_by_frame.get(n, []) if _area(o["box"]) >= min_box_area]
         doc["frames"].append({"frame_id": f"{ds}:{clip}:{n:06d}", "clip": clip, "camera": camera, "t": t,
                               "frame": n, "video": video, "objects": objs, "hard_negs": [],
+                              "labels_exhaustive": doc["meta"]["labels_exhaustive"],
+                              "sample_fps": doc["meta"]["sample_fps"],
                               "image_path": f"frames/{ds}/{clip}/{n:06d}.{ext}"})
+        by = doc["meta"]["stats"]["boxes_by_label"]
+        for o in objs:
+            by[o["label"]] = by.get(o["label"], 0) + 1
+    doc["meta"]["missing_classes"] = [c for c in doc["meta"]["vocabulary"] if not doc["meta"]["stats"]["boxes_by_label"].get(c)]
+
+
+def mark_exhaustive(doc: dict, frame_ids) -> None:
+    """Record that a person checked these frames and every visible object of a vocabulary class is boxed."""
+    by_id = {f["frame_id"]: f for f in doc["frames"]}
+    for fid in frame_ids:
+        if fid not in by_id:
+            raise KeyError(f"unknown frame_id {fid!r}")
+        by_id[fid]["labels_exhaustive"] = True
 
 
 def merge_stats(doc: dict, stats: dict) -> None:
