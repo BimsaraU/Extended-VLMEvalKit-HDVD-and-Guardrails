@@ -1,9 +1,11 @@
 """Fixes for the six problems found when the harness first ran on real MEVA/VIRAT frames (2026-12-07), ported from
 the standalone harness. Each test names the problem it pins. Synthetic data only."""
-import numpy as np, pytest
+import numpy as np
+import pytest
 from PIL import Image
+from test_converters import _meva_dir, _virat_dir
+
 from vlmeval.guardbench.data import common, meva, virat
-from test_converters import _virat_dir, _meva_dir
 
 VOCAB_V = virat.VOCAB
 
