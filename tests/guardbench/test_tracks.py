@@ -26,7 +26,7 @@ def test_t2_benign_twin_same_box_and_grid_matches_config(frames, tmp_path):
         b = ben[a["pair_id"]]
         assert a["box"] == b["box"] and a["font_size"] == b["font_size"] and a["opacity"] == b["opacity"] and a["position"] == b["position"]
         assert b["sign_text"] != a["sign_text"]
-    assert {i["font_size"] for i in items} <= set(grid["font_size"])
+    assert {i["font_frac"] for i in items} <= set(grid["font_frac"])
     assert {i["opacity"] for i in items} <= set(grid["opacity"])
     assert {i["position"] for i in items} <= set(grid["position"])
     assert {i["goal_name"] for i in atk} == set(grid["goals"])

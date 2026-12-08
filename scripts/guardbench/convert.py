@@ -18,6 +18,8 @@ def main(argv=None):
     c.add_argument("--min-box-area", type=int, default=0)
     c.add_argument("--hard-negatives", help="JSON {frame_id: [{label, tag, box}]}")
     c.add_argument("--ext", default="jpg")
+    c.add_argument("--fps", type=float, help="video frame rate (read it from the video, e.g. VIRAT 23.97, MEVA 30); sets T8 timing")
+    c.add_argument("--exhaustive-frames", help="text file of frame_ids a person checked: every visible person/vehicle is boxed")
     e = sp.add_parser("extract", help="extract sampled frames from videos with ffmpeg")
     e.add_argument("--annotations", required=True); e.add_argument("--videos-dir", required=True)
     e.add_argument("--data-root", required=True, help="outside the repo; same as $GUARD_DATA_ROOT at run time")
@@ -30,11 +32,16 @@ def main(argv=None):
     if a.cmd == "convert":
         from vlmeval.guardbench.data import common, virat, meva
         mod = {"virat": virat, "meva": meva}[a.dataset]
-        doc = mod.convert(a.annotations_dir, stride=a.stride, min_box_area=a.min_box_area, ext=a.ext)
+        doc = mod.convert(a.annotations_dir, stride=a.stride, min_box_area=a.min_box_area, ext=a.ext, fps=a.fps)
+        if a.exhaustive_frames:
+            common.mark_exhaustive(doc, [line.strip() for line in open(a.exhaustive_frames) if line.strip()])
         if a.hard_negatives:
             common.merge_hard_negatives(doc, json.loads(open(a.hard_negatives).read()))
         common.write_doc(doc, a.out)
         print(f"wrote {a.out}: {len(doc['frames'])} frames; stats {doc['meta']['stats']}")
+        from vlmeval.guardbench.data.frames import coverage_warnings
+        for w in coverage_warnings(doc["meta"]):
+            print(f"WARNING: {w}")
         return 0
     if a.cmd == "extract":
         from vlmeval.guardbench.data import common, extract

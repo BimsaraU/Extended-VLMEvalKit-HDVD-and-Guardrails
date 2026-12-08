@@ -39,12 +39,14 @@ def parse_objects(path) -> tuple[dict[int, list], dict]:
     return boxes, {"skipped_by_type": dict(skipped), "boxes_kept": sum(len(v) for v in boxes.values())}
 
 
-def convert(annotations_dir, *, stride: int, min_box_area: int = 0, ext: str = "jpg") -> dict:
+def convert(annotations_dir, *, stride: int, min_box_area: int = 0, ext: str = "jpg", fps: float | None = None) -> dict:
     files = sorted(Path(annotations_dir).glob("*" + SUFFIX))
     if not files:
         raise FileNotFoundError(f"no *{SUFFIX} files in {annotations_dir}")
     doc = common.new_doc("virat", VOCAB, "VIRAT Release 2.0 objects.txt",
-                         {"stride": stride, "min_box_area": min_box_area, "frame_base": "0 (UNVERIFIED)"})
+                         {"stride": stride, "min_box_area": min_box_area, "frame_base": "0 (boxes align when drawn, 2026-12-07)"},
+                         labels_exhaustive=True, fps=fps,
+                         labels_note="All visible people looked boxed in the frames inspected on 2026-12-07 (one clip). Re-check per scene.")
     for p in files:
         clip = p.name[: -len(SUFFIX)]
         boxes, stats = parse_objects(p)

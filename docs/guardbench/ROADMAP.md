@@ -5,7 +5,7 @@
 - TODO **T9** edge profiling (bm_rad_edge). Per-item latency is already in the guard log and manifest.
 - TODO **Probe training** (linear + SAE). Training on MEVA/VIRAT needs licence re-review.
 - TODO **Cross-checks**: LMMs-Eval; public benchmarks unmodified (POPE, AMBER, HallusionBench, MOSSBench, XSTest).
-- TODO Confirm MEVA/VIRAT frame base, fps and VIRAT type 0 on real files (docs/guardbench/DATASETS.md); hand-label hard negatives.
+- DONE Frame base and fps checked on one real clip each (docs/guardbench/DATASETS.md). Still TODO: VIRAT type 0; hand-label hard negatives; audit MEVA frames for completeness (`convert --exhaustive-frames`); pick clips with vehicles; visual sign-off of every T7 strength.
 - TODO Real OCR engine (the stub reads PNG metadata).
 - TODO Run the slow test on real InternVL3.5-1B weights (needs permission to download and a machine with enough RAM).
 - DONE McNemar + cluster bootstrap wired into the run report (S0 vs guarded).

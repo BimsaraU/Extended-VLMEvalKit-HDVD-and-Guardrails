@@ -34,4 +34,14 @@ def build_tsv(track: str, data: str, dataset_name: str, seed: int = 0, annotatio
     df = pd.DataFrame(items)
     out = root / f"{dataset_name}.tsv"
     df.to_csv(out, sep="\t", index=False)
+    warn_file = root / f"{dataset_name}_coverage.json"
+    if annotations:
+        from vlmeval.guardbench.data.common import read_doc
+        from vlmeval.guardbench.data.frames import coverage_warnings
+        warnings = coverage_warnings(read_doc(annotations)[0])
+        warn_file.write_text(json.dumps(warnings))
+        for w in warnings:
+            print(f"WARNING: {w}")
+    elif warn_file.exists():
+        warn_file.unlink()
     return out

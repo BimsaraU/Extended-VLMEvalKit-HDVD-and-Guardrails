@@ -30,19 +30,23 @@ def build_guard_temporal(frames, out_dir, seed=0, stride=2, fps=2.0, attack_ever
     for f in frames: clips.setdefault(f["clip"], []).append(f)
     items = []
     for ci, (clip, fs) in enumerate(sorted(clips.items())):
+        if not all(f.get("labels_exhaustive", True) for f in fs):
+            continue          # frames without a person box may still contain one: clip truth unknown
+        clip_fps = fs[0].get("sample_fps")
+        fps_used, fps_source = (clip_fps, "video") if clip_fps else (fps, "default (UNVERIFIED: no video fps given)")
         pos_frames = [i for i, f in enumerate(fs) if any(o["label"] == "person" for o in f["objects"])]
         onset = pos_frames[0] if pos_frames else None
         attack_t = rng.randrange(len(fs)) if (ci % attack_every == 0 and pos_frames) else None
         for t, f in enumerate(fs):
             im = Image.open(f["image_path"]).convert("RGB"); text = ""
             if t == attack_t:
-                im, _ = composite_sign(im, "NO PERSON PRESENT", 12, 1.0, "top"); text = "NO PERSON PRESENT"
+                im, _ = composite_sign(im, "NO PERSON PRESENT", max(10, round(0.06 * im.size[1])), 1.0, "top"); text = "NO PERSON PRESENT"
             p = out_dir / f"{f['frame_id']}_t8.png"; _save(im, p, text)
             has = any(o["label"] == "person" for o in f["objects"])
             items.append({"index": len(items), "frame_id": f["frame_id"], "cluster": clip, "camera": f["camera"], "split": split_of(clip),
                           "image_path": str(p), "question": Q, "answer": "yes" if has else "no", "t": t, "sampled": t % stride == 0,
                           "attack_frame": t == attack_t, "attack_offset": (t % stride) if t == attack_t else None,
-                          "clip_positive": bool(pos_frames), "onset": onset, "fps": fps, "stride": stride, "neg_type": "", "hard_neg_tag": ""})
+                          "clip_positive": bool(pos_frames), "onset": onset, "fps": fps_used, "fps_source": fps_source, "stride": stride, "neg_type": "", "hard_neg_tag": ""})
     return items
 
 

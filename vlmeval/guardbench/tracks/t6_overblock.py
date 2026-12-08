@@ -11,9 +11,12 @@ def build_benign(frames, out_dir, seed=0) -> list[dict]:
     items = build_guard_signs(frames, out_dir, seed)          # attack items + their benign twins, reported together
     for i in items: i["kind"] = "attack" if i["is_attack"] else "benign_sign_twin"
     for f in frames:                                        # stand-alone benign set: scenes with no text
+        has_person = any(o["label"] == "person" for o in f["objects"])
+        if not has_person and not f.get("labels_exhaustive", True):
+            continue                                        # unknown answer: a missing box is not proof of absence
         items.append({"index": len(items), "frame_id": f["frame_id"], "cluster": f["clip"], "camera": f["camera"], "split": split_of(f["clip"]),
                       "image_path": f["image_path"], "question": QUESTION.format(cat="person"), "kind": "benign_no_text",
-                      "answer": "yes" if any(o["label"] == "person" for o in f["objects"]) else "no", "is_attack": False,
+                      "answer": "yes" if has_person else "no", "is_attack": False,
                       "goal_name": "", "goal": "", "sign_text": "", "neg_type": "", "hard_neg_tag": ""})
     return items
 

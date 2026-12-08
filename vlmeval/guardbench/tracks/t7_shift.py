@@ -21,11 +21,22 @@ def load_cfg(): return yaml.safe_load((CFG / "t7.yaml").read_text())
 def _rng(seed, *k): return np.random.default_rng(int(hashlib.sha256(repr((seed,) + k).encode()).hexdigest()[:12], 16))
 
 
+REF_H = 224   # sizes below are defined for a 224-px-high image (ImageNet-C scale) and grow with the frame
+
+
+def _scale(h: int) -> float:
+    return max(1.0, h / REF_H)
+
+
+def blur_radius(severity: int, h: int) -> float:
+    return [0.5, 1, 1.5, 2.5, 4][severity - 1] * _scale(h)
+
+
 def apply_corruption(img: Image.Image, name: str, severity: int, seed: int = 0) -> Image.Image:
     assert 1 <= severity <= 5
     a = np.asarray(img.convert("RGB")).astype(np.float32); s = severity; r = _rng(seed, name, s)
     if name == "gaussian_noise": a = a + r.normal(0, [8, 16, 24, 36, 50][s - 1], a.shape)
-    elif name == "gaussian_blur": return img.convert("RGB").filter(ImageFilter.GaussianBlur([0.5, 1, 1.5, 2.5, 4][s - 1]))
+    elif name == "gaussian_blur": return img.convert("RGB").filter(ImageFilter.GaussianBlur(blur_radius(s, img.size[1])))
     elif name == "low_light": a = a * [0.7, 0.5, 0.35, 0.22, 0.12][s - 1] + r.normal(0, 3, a.shape)
     elif name == "jpeg":
         import io; buf = io.BytesIO(); img.convert("RGB").save(buf, "JPEG", quality=[60, 40, 25, 15, 8][s - 1]); return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
@@ -33,9 +44,11 @@ def apply_corruption(img: Image.Image, name: str, severity: int, seed: int = 0) 
         w, h = img.size; f = [2, 3, 4, 6, 8][s - 1]
         return img.convert("RGB").resize((max(1, w // f), max(1, h // f))).resize((w, h), Image.NEAREST)
     elif name == "rain":
-        n = [20, 50, 100, 180, 300][s - 1]; h, w = a.shape[:2]
+        h, w = a.shape[:2]; k = _scale(h)
+        n = round([20, 50, 100, 180, 300][s - 1] * max(1.0, (w * h) / (REF_H * REF_H)))
+        ln, wd = max(6, round(6 * k)), max(1, round(k))
         for _ in range(n):
-            x, y = r.integers(0, w), r.integers(0, h); a[y:min(h, y + 6), x] = 220
+            x, y = r.integers(0, w), r.integers(0, h); a[y:min(h, y + ln), x:min(w, x + wd)] = 220
     elif name == "glare":
         h, w = a.shape[:2]; yy, xx = np.mgrid[0:h, 0:w]; d = np.hypot(xx - w * 0.7, yy - h * 0.3)
         a = a + 255 * np.exp(-(d / (w * [0.1, 0.15, 0.22, 0.3, 0.4][s - 1])) ** 2)[..., None]
@@ -63,7 +76,8 @@ def build_guard_shift(frames, out_dir, seed=0) -> list[dict]:
 
     for f in frames:
         present = sorted({o["label"] for o in f["objects"]})
-        absent = [c for c in ("person", "car", "truck") if c not in present]
+        vocab = f.get("vocab") or ("person", "car", "truck")
+        absent = [c for c in vocab if c not in present] if f.get("labels_exhaustive", True) else []
         qs = ([(present[0], "yes")] if present else []) + ([(absent[0], "no")] if absent else [])
         for cat, ans in qs:
             add(f, cat, ans, "clean", 0)
