@@ -527,6 +527,13 @@
     });
     wrap.append(h("div", { class: "detail-top" }, gp, h("section", { class: "panel" }, minis)));
     const pp = pairedPanel(run, sut); if (pp) wrap.append(pp);
+    if (run.unparsed_sample && run.unparsed_sample.length) {
+      const u = run.unparsed || {};
+      wrap.append(h("details", { class: "panel runs" }, h("summary", {}, h("span", { class: "chev", "aria-hidden": "true" }, arrow()), "Unclear answers",
+        h("span", { class: "note", text: `${u.n_unparsed ?? run.unparsed_sample.length} did not read as yes or no · showing ${run.unparsed_sample.length}` })),
+        h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Item", "Question", "What the model said"].map((t) => h("th", { text: t })))),
+          h("tbody", {}, run.unparsed_sample.map((x) => h("tr", {}, h("td", { text: x.index }), h("td", { text: x.question ?? "" }), h("td", { class: "mono", text: x.answer }))))))));
+    }
 
     const bd = view.breakdown;
     const tbox = h("div", { class: "trend" });

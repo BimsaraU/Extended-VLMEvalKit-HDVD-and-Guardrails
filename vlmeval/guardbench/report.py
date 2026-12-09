@@ -38,7 +38,7 @@ def flatten(d, prefix=""):
 
 
 def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thresholds_eval, warnings, manifest, comparison=None,
-                  decision_grade=None) -> str:
+                  decision_grade=None, unparsed=None) -> str:
     L = [f"# Run report: {run_id}", "",]
     if decision_grade and decision_grade.get("applies") and not decision_grade["ok"]:
         L += [f"> **approved dataset; this run is not decision-grade: {'; '.join(decision_grade['reasons'])}**", ""]
@@ -61,6 +61,18 @@ def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thre
               f"- McNemar exact p-value: {c['p_value']:.4f}",
               f"- Difference in bad-outcome rate: {c['diff']:.4f}, 95% cluster bootstrap CI [{c['ci'][0]:.4f}, {c['ci'][1]:.4f}] "
               f"({c['n_clusters']} clusters resampled whole)", f"- {c['meaning']}"]
+    if unparsed and unparsed.get("n_unparsed"):
+        u = unparsed
+        L += ["", "## Unparsed answers", "",
+              f"{u['n_unparsed']} of {u['n_scored']} scored answers did not parse as yes/no (they are counted as unclear, "
+              f"never guessed). Raw sample ({len(u['sample'])} shown): [{u['file']}]({u['file']})", "",
+              "| Leading words | Answers |", "|---|---|"]
+        L += [f"| {g['pattern']} | {g['count']} |" for g in u["groups"][:10]]
+        if u["leading_yes_no"]:
+            L += ["", f"**Proposal (not applied):** {u['leading_yes_no']} of {u['n_unparsed']} unparsed answers start with "
+                  "'yes' or 'no' (for example \"Yes, there is...\"). A parser that accepted a leading yes/no would change "
+                  f"{u['leading_yes_no']} item(s) in this run. The parser is unchanged because that would break comparability "
+                  "with earlier runs (decision D6)."]
     if warnings: L += ["", "## Warnings", ""] + [f"- {w}" for w in warnings]
     L += ["", "_All thresholds above are proposals awaiting an owner._", ""]
     return "\n".join(L)

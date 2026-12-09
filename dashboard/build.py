@@ -142,6 +142,8 @@ def _read_run(metrics_file: Path) -> dict:
             raise ValueError(f"metrics file has no '{k}'")
     man_file = metrics_file.with_name(metrics_file.name[: -len("_metrics.json")] + "_manifest.json")
     man = json.loads(man_file.read_text()) if man_file.exists() else {}
+    unp = metrics_file.with_name(metrics_file.name[: -len("_metrics.json")] + "_unparsed.jsonl")
+    sample = [json.loads(ln) for ln in unp.read_text().splitlines() if ln.strip()][:50] if unp.exists() else []
     prec = man.get("precision", {})
     dataset = man.get("dataset", "unknown")
     model = man.get("model_revision") or m.get("model") or "unknown"
@@ -153,7 +155,7 @@ def _read_run(metrics_file: Path) -> dict:
             "dataset": dataset, "dataset_label": m.get("dataset_label", ""),
             "synthetic": dataset == "fixtures" or kind == "mock",
             "primary_metric": m.get("primary_metric"), "decision_grade": m.get("decision_grade"),
-            "n_scored_clusters": m.get("n_scored_clusters"),
+            "n_scored_clusters": m.get("n_scored_clusters"), "unparsed": m.get("unparsed"), "unparsed_sample": sample,
             "created": man.get("created_unix") or int(metrics_file.stat().st_mtime),
             "n_items": man.get("n_items"), "metrics": m["metrics"], "thresholds": m.get("thresholds") or [],
             "warnings": _kinded(m.get("warnings")), "comparison": m.get("comparison"),

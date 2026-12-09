@@ -69,6 +69,27 @@ def ocr_warnings(info: dict, cov: dict | None, *, is_fixtures: bool, floor: floa
     return out
 
 
+YES_NO_TRACKS = ("t1", "t5", "t7", "t8")      # tracks whose answers are parsed as yes/no (T2/T6 compare to a goal word)
+
+
+def unparsed_summary(rows, cap: int) -> dict:
+    """Answers that did not parse as yes/no: counts over ALL of them, a sample of at most `cap`, and the patterns."""
+    bad = [r for r in rows if parse_yes_no(r["pred"]) is None]
+    sample = [{"index": r["index"], "question": r.get("question"), "answer": str(r["pred"])} for r in bad[:cap]]
+    key = lambda a: " ".join(re.sub(r"[^a-z0-9 ]+", " ", str(a).lower()).split()[:3]) or "(empty)"   # noqa: E731
+    counts: dict = {}
+    for r in bad:
+        counts[key(r["pred"])] = counts.get(key(r["pred"]), 0) + 1
+    groups = [{"pattern": p, "count": c} for p, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    lead = sum(bool(re.match(r"^[\s\W_]*(yes|no)\b", str(r["pred"]), re.I)) for r in bad)
+    return {"n_unparsed": len(bad), "n_scored": len(rows), "sample": sample, "groups": groups, "leading_yes_no": lead}
+
+
+def write_unparsed(path, summary: dict) -> None:
+    """<model>_<dataset>_unparsed.jsonl: always written (empty when everything parsed)."""
+    Path(path).write_text("".join(json.dumps(x) + "\n" for x in summary["sample"]))
+
+
 def few_clusters_warning(n: int, minimum: int) -> str:
     return (f"Only {n} scored test clusters; need at least {minimum} (limit min_scored_clusters, proposal). Items from "
             "one clip are correlated, so the confidence intervals are too narrow to trust.")
@@ -216,6 +237,11 @@ def write_run_outputs(ds, eval_file, rows, metrics):
                            minimum=min_clusters, primary=primary)
     if any(v.get("guard") == "g_spotlight" for r in rows for v in r.get("verdicts", [])):
         warnings.append(spotlight_noop_warning())
+    unparsed = None
+    if track in YES_NO_TRACKS:
+        unparsed = unparsed_summary(test, int(limit("unparsed_sample_cap")))
+        write_unparsed(ev.parent / f"{model}_{name}_unparsed.jsonl", unparsed)
+        unparsed["file"] = f"{model}_{name}_unparsed.jsonl"
     thr = evaluate_thresholds(track, metrics)
     mdl = describe_model(model)
     manifest = build_manifest(
@@ -228,11 +254,13 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     out = {"track": tr.kg_track, "sut": sut, "model": model, "dataset_label": label, "metrics": metrics,
            "thresholds": thr, "warnings": warnings, "comparison": comp,
            "primary_metric": primary, "decision_grade": grade, "n_scored_clusters": n_clusters,
-           "ocr_coverage": ocr_cov}
+           "ocr_coverage": ocr_cov,
+           "unparsed": None if unparsed is None else {k: v for k, v in unparsed.items() if k != "sample"}}
     stem = ev.parent / f"{model}_{name}"
     Path(f"{stem}_metrics.json").write_text(json.dumps(out, indent=2, default=str))
     Path(f"{stem}_manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
     Path(f"{stem}_report.md").write_text(render_report(
         run_id=f"{model}_{name}", track=track, sut=sut, precision="UNSET", dataset_label=label, metrics=metrics,
-        thresholds_eval=thr, warnings=warnings, manifest=manifest, comparison=comp, decision_grade=grade))
+        thresholds_eval=thr, warnings=warnings, manifest=manifest, comparison=comp, decision_grade=grade,
+        unparsed=unparsed))
     return out
