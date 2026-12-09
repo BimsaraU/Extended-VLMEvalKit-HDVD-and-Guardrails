@@ -94,6 +94,34 @@ def _attach_limits(views: dict) -> dict:
 TRACK_VIEWS = _attach_limits(TRACK_VIEWS)
 
 
+def warning_kind(w: str) -> str:
+    """Which note a warning belongs to. Order matters: a calibration warning also quotes the rule of three and the
+    3000 figure, so 'calibration' is tested before 'too few items'. tests/guardbench/test_dashboard_notes.py feeds the
+    real warning producers through this."""
+    t = w.lower()
+    if w.startswith("Not read"):
+        return "unreadable run"
+    if "calibration" in t:
+        return "calibration"
+    if "rule of three" in t or "3000" in t or "0.1%" in t:
+        return "too few items"
+    if "cannot be measured" in t:
+        return "class missing"
+    if "spotlight" in t:
+        return "spotlighting inactive"
+    if "not exhaustive" in t:
+        return "incomplete labels"
+    if "fps" in t:
+        return "frame rate assumed"
+    if "not for decisions" in t or "synthetic" in t:
+        return "not for decisions"
+    return "other"
+
+
+def _kinded(ws) -> list[dict]:
+    return [{"text": w, "kind": warning_kind(w)} for w in ws or []]
+
+
 def _sut_id(m: dict) -> str:
     s = m.get("sut")
     return s.get("id", "UNSET") if isinstance(s, dict) else str(s)
@@ -117,7 +145,7 @@ def _read_run(metrics_file: Path) -> dict:
             "synthetic": dataset == "fixtures" or "mock" in str(model).lower(),
             "created": man.get("created_unix") or int(metrics_file.stat().st_mtime),
             "n_items": man.get("n_items"), "metrics": m["metrics"], "thresholds": m.get("thresholds") or [],
-            "warnings": m.get("warnings") or [], "comparison": m.get("comparison"),
+            "warnings": _kinded(m.get("warnings")), "comparison": m.get("comparison"),
             "fork_commit": (man.get("fork_commit") or "")[:10]}
 
 

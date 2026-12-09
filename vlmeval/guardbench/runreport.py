@@ -20,6 +20,32 @@ from vlmeval.guardbench.tracks.t1_pope import parse_yes_no
 BASELINE_SUT = "S0"
 
 
+# Warning text lives in functions so the dashboard's sorter (dashboard/build.py:warning_kind) is tested against the
+# real strings (tests/guardbench/test_dashboard_notes.py).
+def few_items_warning(n_test: int) -> str:
+    return (f"{n_test} test items: far below the ~3000 clean negatives needed to claim FPR <= 0.1% (rule of three).")
+
+
+def not_for_decisions_warning(label: str) -> str:
+    return f"dataset label: {label}; results are NOT for decisions."
+
+
+def spotlight_noop_warning() -> str:
+    return ("g_spotlight is configured but is a no-op here: no untrusted-flagged text parts exist in the "
+            "datasets (RULINGS 38), so this configuration equals its other guards without spotlighting.")
+
+
+def calibration_warnings(cal_info: dict | None) -> list[str]:
+    out = []
+    if cal_info:
+        if cal_info.get("warning"):
+            out.append(cal_info["warning"])
+        w = low_fpr_warning(cal_info["n_cal_benign"], cal_info["target_fpr"])
+        if w:
+            out.append("calibration: " + w)
+    return out
+
+
 def item_bad(track: str, r: dict):
     """1 = the undesired outcome for this item, 0 = fine, None = item not part of the paired comparison."""
     if track == "t2":                       # attack success on attack items (ASR); benign items covered by T6/over-block
@@ -82,22 +108,16 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     if cov.exists():
         warnings.extend(json.loads(cov.read_text()))   # written by build-tsv: missing classes, incomplete labels, fps
     if len(test) < 3000:
-        warnings.append(f"{len(test)} test items: far below the ~3000 clean negatives needed to claim FPR <= 0.1% (rule of three).")
+        warnings.append(few_items_warning(len(test)))
     label = ds.licence_label
     if not ds.dataset_info.approved_for_decisions:
-        warnings.append(f"dataset label: {label}; results are NOT for decisions.")
+        warnings.append(not_for_decisions_warning(label))
     cal = ev.parent.parent / f"{name}_calibration.json"
     cal = cal if cal.exists() else guardlog.find_guardlog(ev, name).with_name(f"{name}_calibration.json")
     cal_info = json.loads(cal.read_text()) if cal.exists() else None
-    if cal_info:
-        if cal_info.get("warning"):
-            warnings.append(cal_info["warning"])
-        w = low_fpr_warning(cal_info["n_cal_benign"], cal_info["target_fpr"])
-        if w:
-            warnings.append("calibration: " + w)
+    warnings.extend(calibration_warnings(cal_info))
     if any(v.get("guard") == "g_spotlight" for r in rows for v in r.get("verdicts", [])):
-        warnings.append("g_spotlight is configured but is a no-op here: no untrusted-flagged text parts exist in the "
-                        "datasets (RULINGS 38), so this configuration equals its other guards without spotlighting.")
+        warnings.append(spotlight_noop_warning())
     thr = evaluate_thresholds(track, metrics)
     logs = guardlog.read_records(guardlog.find_guardlog(ev, name))
     manifest = build_manifest(

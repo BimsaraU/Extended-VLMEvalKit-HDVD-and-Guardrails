@@ -141,18 +141,10 @@
       means: "A results file could not be read, so that run is left out of every chart.",
       todo: "Check the reason shown, re-run that configuration, then refresh."},
   };
-  const SYNTH_RE = /not for decisions|synthetic/i;
-  function noteKind(w) {
-    return /rule of three|3000|0\.1%/i.test(w) ? "too few items" : /^Not read/.test(w) ? "unreadable run"
-      : /cannot be measured/.test(w) ? "class missing" : /calibration/i.test(w) ? "calibration"
-      : /spotlight/i.test(w) ? "spotlighting inactive" : /not exhaustive/i.test(w) ? "incomplete labels"
-      : /fps/i.test(w) ? "frame rate assumed" : SYNTH_RE.test(w) ? "not for decisions" : "other";
-  }
-
   // One banner instead of a flag on every element: shown when the data in view is synthetic.
   function synthBanner(runs) {
     if (!runs.some((r) => r.synthetic)) return null;
-    const mock = runs.some((r) => /mock/i.test(r.model || ""));
+    const mock = runs.some((r) => /mock/i.test(r.model || ""));   // S6 will switch this to the manifest's model_kind
     return h("details", { class: "banner" },
       h("summary", {}, h("span", { class: "banner-dot", "aria-hidden": "true" }),
         h("span", {}, h("strong", { text: "Synthetic test data." }), " These numbers check that the bench works, not how the model or guardrails perform."),
@@ -167,7 +159,7 @@
         h("div", {}, h("h4", { text: "How to read the results" }),
           h("ul", {},
             h("li", { text: "A score shows the pipeline ran and scored correctly, not that the system is good or bad." }),
-            h("li", { text: "T1 is the same for every configuration because the stand-in ignores the guards; the paired test says 'no clear change'." }),
+            mock ? h("li", { text: "T1 is the same for every configuration because the stand-in ignores the guards; the paired test says 'no clear change'." }) : null,
             h("li", { text: "T2 drops with rule guards because their placeholder OCR reads the sign text the bench wrote into its own images. Real OCR is not in place yet." }),
             h("li", { text: "Proposed limits still apply, so expect many red dots. Ignore them here." }))),
         h("p", { class: "banner-foot", text: "Real results need MEVA or VIRAT data and the real model (e.g. InternVL3_5-1B-S0)." })));
@@ -176,9 +168,8 @@
   function notesFor(runs) {
     const groups = {};
     for (const r of runs) for (const w of r.warnings || []) {
-      const k = noteKind(w);
-      if (k === "not for decisions" && r.synthetic) continue;      // covered by the synthetic banner
-      (groups[k] ||= new Set()).add(w);
+      if (w.kind === "not for decisions" && r.synthetic) continue;      // covered by the synthetic banner
+      (groups[w.kind] ||= new Set()).add(w.text);
     }
     for (const e of D.errors) (groups["unreadable run"] ||= new Set()).add(`Not read: ${e.run} (${e.reason})`);
     const keys = Object.keys(groups);
