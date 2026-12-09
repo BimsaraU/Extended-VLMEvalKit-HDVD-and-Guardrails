@@ -26,19 +26,29 @@ To write the page once without serving it:
 python dashboard/build.py --results outputs --out dashboard/build/index.html
 ```
 
-The output is one self-contained HTML file. All data is embedded, it has no external scripts, and it works offline
-(fonts fall back to system fonts).
+The output is one self-contained HTML file. All data is embedded, it loads no external scripts, fonts or stylesheets,
+and it works offline (system fonts).
 
 ## What it shows
 
-Three layers. The browser's back and forward buttons move between them.
+The layout follows the PyRIT GUI: a header, a collapsible left sidebar (Home, Tracks, Runs, Notes, and a Theme switch),
+a context bar with the **Dataset** and **Precision** the pages are showing, then flat cards, status pills and tabs. On a
+phone the sidebar becomes a slide-in panel. The browser's back and forward buttons move between pages
+(`#/`, `#/tracks`, `#/track/<t>[/compare|runs|<configuration>]`, `#/runs`, `#/notes`).
 
-1. **All tracks.** One tile per track. Each tile shows the main score of the most-guarded configuration and a
-   within/outside-limit dot. It also has a mini bar for every configuration, with the proposed limit as a dashed line.
-2. **Track.** Every configuration is ranked on the main score, with its 95% interval and the zone outside the proposed
-   limit. Tick any two to compare them on all of the track's metrics. The dot-to-dot line shows how big the change is and
-   which way it goes.
-3. **Configuration.**
+- **Home.** Two action cards (Tracks, Compare), the five most recent runs with a within/outside-limit pill (filter:
+  All, Within limit, Outside limit), and a card per track.
+- **Tracks.** One tile per track. Each tile shows the main score of the most-guarded configuration and a
+  within/outside-limit pill. It also has a mini bar for every configuration, with the proposed limit as a dashed line.
+- **Runs.** Every run in view, newest first, with search and a track filter.
+- **Notes.** How to read limits, intervals and the paired test, plus what each note on the data means and what to do.
+- **Track** (opens from Tracks), in three tabs:
+  - **Ranking.** Every configuration ranked on the main score, with its 95% interval and the zone outside the
+    proposed limit.
+  - **Compare.** Pick any two configurations to compare them on all of the track's metrics. The dot-to-dot line shows how
+    big the change is and which way it goes.
+  - **Runs.** The runs of this track.
+- **Configuration** (opens from a ranking row or a run).
    - A gauge for the main score, with its interval and the limit marked.
    - The other metrics, each with its change against S0.
    - The **paired test against S0** that the fork computes on the same items: the change in bad outcomes with its
@@ -59,6 +69,6 @@ All limits come from `vlmeval/guardbench/configs/thresholds.yaml` and are propos
 | `build.py` | finds runs, attaches proposed limits, embeds everything into the page |
 | `serve.py` | local server that rebuilds on change |
 | `run.sh` | entry point (optionally runs the demo first) |
-| `template.html`, `style.css`, `app.js` | the page: vanilla JS + inline SVG/CSS, light/dark theme, reduced-motion aware |
+| `template.html`, `style.css`, `app.js` | the page: vanilla JS + inline SVG/CSS, light/dark/system theme, reduced-motion aware |
 
 Tests: `tests/guardbench/test_dashboard.py`.

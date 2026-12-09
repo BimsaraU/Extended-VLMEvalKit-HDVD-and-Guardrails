@@ -69,6 +69,7 @@ def test_page_is_self_contained_safe_and_finite(tmp_path):
               warnings=["</script><script>alert(1)</script>"])
     html = build_dashboard(tmp_path, tmp_path / "out" / "index.html").read_text()
     assert not re.search(r"<script[^>]+src=", html)            # no external scripts: works offline
+    assert not re.search(r"<link[^>]+href=", html)             # no web fonts or stylesheets either
     assert "</script><script>alert(1)" not in html             # data cannot end the JSON block
     block = re.search(r'<script id="gb-data" type="application/json">(.*?)</script>', html, re.S).group(1)
     assert "NaN" not in block and "Infinity" not in block      # browser JSON.parse would reject the page
