@@ -61,3 +61,31 @@ def test_embedded_data_carries_kind(tmp_path):
     assert all(x["text"] in w for x in runs[0]["warnings"])
     html = build_dashboard(tmp_path, tmp_path / "out.html").read_text()
     assert "noteKind" not in html          # app.js only reads `kind`
+
+
+def _run_dir(tmp_path, model, manifest, metrics_extra=None):
+    d = tmp_path / model / "T1_Gx"
+    d.mkdir(parents=True)
+    (d / f"{model}_DS_metrics.json").write_text(json.dumps({"track": "track_t1", "sut": "S0", "model": model,
+                                                            "metrics": {}, **(metrics_extra or {})}))
+    (d / f"{model}_DS_manifest.json").write_text(json.dumps({"run_id": model, "created_unix": 1, **manifest}))
+
+
+def test_model_kind_comes_from_the_manifest_not_the_name(tmp_path):
+    # a real model whose path happens to contain 'mock' must still be 'real'
+    _run_dir(tmp_path, "InternVL3_5-1B-S0", {"model_kind": "real", "model_revision": "/data/mock-run/InternVL (local)",
+                                             "dataset": "meva"})
+    _run_dir(tmp_path, "GuardMock-S0", {"model_kind": "mock", "model_revision": "mock-vlm", "dataset": "meva"})
+    _run_dir(tmp_path, "Old-S0", {"model_revision": "mock-vlm", "dataset": "meva"})     # manifests from before S6
+    by = {r["model"]: r for r in collect_runs(tmp_path)[0]}
+    assert by["InternVL3_5-1B-S0"]["model_kind"] == "real" and by["InternVL3_5-1B-S0"]["synthetic"] is False
+    assert by["GuardMock-S0"]["model_kind"] == "mock" and by["GuardMock-S0"]["synthetic"] is True
+    assert by["Old-S0"]["model_kind"] == "mock"
+
+
+def test_trust_fields_are_embedded(tmp_path):
+    g = {"applies": True, "ok": False, "reasons": ["only 3 scored test clusters (need 10, proposal)"]}
+    p = {"path": "fpr.adversarial", "label": "A", "evaluable": False, "reason": "A: not evaluable, why"}
+    _run_dir(tmp_path, "M-S0", {"dataset": "meva"}, {"decision_grade": g, "primary_metric": p, "n_scored_clusters": 3})
+    r = collect_runs(tmp_path)[0][0]
+    assert r["decision_grade"] == g and r["primary_metric"] == p and r["n_scored_clusters"] == 3

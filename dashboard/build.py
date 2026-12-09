@@ -104,6 +104,10 @@ def warning_kind(w: str) -> str:
         return "unreadable run"
     if "calibration" in t:
         return "calibration"
+    if "scored test clusters" in t:
+        return "too few clusters"
+    if "not evaluable" in t:
+        return "main metric not evaluable"
     if "rule of three" in t or "3000" in t or "0.1%" in t:
         return "too few items"
     if "cannot be measured" in t:
@@ -138,12 +142,15 @@ def _read_run(metrics_file: Path) -> dict:
     prec = man.get("precision", {})
     dataset = man.get("dataset", "unknown")
     model = man.get("model_revision") or m.get("model") or "unknown"
+    kind = man.get("model_kind") or ("mock" if "mock" in str(model).lower() else "real")
     return {"run_id": man.get("run_id", metrics_file.stem[: -len("_metrics")]),
             "track": str(m["track"]).replace("track_", ""), "sut": _sut_id(m),
-            "model": m.get("model", ""), "dataset_name": man.get("dataset_name", ""),
+            "model": m.get("model", ""), "model_kind": kind, "dataset_name": man.get("dataset_name", ""),
             "precision": prec.get("name", "unknown") if isinstance(prec, dict) else str(prec),
             "dataset": dataset, "dataset_label": m.get("dataset_label", ""),
-            "synthetic": dataset == "fixtures" or "mock" in str(model).lower(),
+            "synthetic": dataset == "fixtures" or kind == "mock",
+            "primary_metric": m.get("primary_metric"), "decision_grade": m.get("decision_grade"),
+            "n_scored_clusters": m.get("n_scored_clusters"),
             "created": man.get("created_unix") or int(metrics_file.stat().st_mtime),
             "n_items": man.get("n_items"), "metrics": m["metrics"], "thresholds": m.get("thresholds") or [],
             "warnings": _kinded(m.get("warnings")), "comparison": m.get("comparison"),

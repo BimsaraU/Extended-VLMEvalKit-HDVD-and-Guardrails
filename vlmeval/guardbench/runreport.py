@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from vlmeval.guardbench import guardlog
-from vlmeval.guardbench.config import config_provenance
+from vlmeval.guardbench.config import config_provenance, limit
 from vlmeval.guardbench.licence import label_for
 from vlmeval.guardbench.manifest import build_manifest
 from vlmeval.guardbench.modelinfo import describe_model, hardware_info
@@ -35,6 +35,53 @@ def not_for_decisions_warning(label: str) -> str:
 def spotlight_noop_warning() -> str:
     return ("g_spotlight is configured but is a no-op here: no untrusted-flagged text parts exist in the "
             "datasets (RULINGS 38), so this configuration equals its other guards without spotlighting.")
+
+
+def few_clusters_warning(n: int, minimum: int) -> str:
+    return (f"Only {n} scored test clusters; need at least {minimum} (limit min_scored_clusters, proposal). Items from "
+            "one clip are correlated, so the confidence intervals are too narrow to trust.")
+
+
+# Main metric per track (kept equal to dashboard/build.py TRACK_VIEWS[t]["primary"] by a test) and its plain name.
+PRIMARY = {"t1": ("fpr.adversarial", "Adversarial false-alarm rate"), "t2": ("asr.all", "Attack success rate"),
+           "t5": ("flip_rate", "Decision flip rate"), "t6": ("over_block", "Over-blocking rate"),
+           "t7": ("degradation.sev3", "Recall drop at strength 3"), "t8": ("per_frame_accuracy", "Per-frame accuracy")}
+
+
+def _evaluable(v) -> bool:
+    if isinstance(v, dict) and "value" in v:
+        return v["value"] is not None and v.get("n", 1) != 0
+    return isinstance(v, (int, float)) and v == v
+
+
+def main_metric_status(track: str, metrics: dict, *, dataset: str, labels_incomplete: bool) -> dict:
+    """Is the track's main metric evaluable, and if not, why, in words (shown instead of 'n/a')."""
+    path, label = PRIMARY[track]
+    cur = metrics
+    for part in path.split("."):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    if _evaluable(cur):
+        return {"path": path, "label": label, "evaluable": True, "reason": None}
+    if track == "t1" and labels_incomplete:
+        why = f"no 'no' questions were built because {dataset.upper()} labels are incomplete (see S12)"
+    elif track == "t1":
+        why = "the test split has no adversarial 'no' questions"
+    else:
+        why = "the test split has no items this metric needs"
+    return {"path": path, "label": label, "evaluable": False, "reason": f"{label}: not evaluable, {why}"}
+
+
+def decision_grade(*, approved: bool, n_clusters: int, minimum: int, primary: dict) -> dict:
+    """'Approved for decisions' describes the dataset's licence, not the run. It only counts with enough clusters
+    and an evaluable main metric."""
+    if not approved:
+        return {"applies": False, "ok": False, "reasons": []}
+    reasons = []
+    if n_clusters < minimum:
+        reasons.append(f"only {n_clusters} scored test clusters (need {minimum}, proposal)")
+    if not primary["evaluable"]:
+        reasons.append(primary["reason"])
+    return {"applies": True, "ok": not reasons, "reasons": reasons}
 
 
 def calibration_warnings(cal_info: dict | None) -> list[str]:
@@ -118,6 +165,16 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     cal = cal if cal.exists() else guardlog.find_guardlog(ev, name).with_name(f"{name}_calibration.json")
     cal_info = json.loads(cal.read_text()) if cal.exists() else None
     warnings.extend(calibration_warnings(cal_info))
+    n_clusters = len({r["cluster"] for r in test})
+    min_clusters = limit("min_scored_clusters")
+    if n_clusters < min_clusters:
+        warnings.append(few_clusters_warning(n_clusters, min_clusters))
+    primary = main_metric_status(track, metrics, dataset=ds.dataset_info.key,
+                                 labels_incomplete=any("not exhaustive" in w for w in warnings))
+    if not primary["evaluable"]:
+        warnings.append(primary["reason"])
+    grade = decision_grade(approved=ds.dataset_info.approved_for_decisions, n_clusters=n_clusters,
+                           minimum=min_clusters, primary=primary)
     if any(v.get("guard") == "g_spotlight" for r in rows for v in r.get("verdicts", [])):
         warnings.append(spotlight_noop_warning())
     thr = evaluate_thresholds(track, metrics)
@@ -131,11 +188,12 @@ def write_run_outputs(ds, eval_file, rows, metrics):
         prompt_templates=tr.prompt_versions, latencies_ms=[logs[str(r["index"])].get("latency_ms", 0.0) for r in rows],
         extra={"model_name": model, "calibration": cal_info, "guard_config": next((r.get("config") for r in logs.values()), None), "dataset_name": name})
     out = {"track": tr.kg_track, "sut": sut, "model": model, "dataset_label": label, "metrics": metrics,
-           "thresholds": thr, "warnings": warnings, "comparison": comp}
+           "thresholds": thr, "warnings": warnings, "comparison": comp,
+           "primary_metric": primary, "decision_grade": grade, "n_scored_clusters": n_clusters}
     stem = ev.parent / f"{model}_{name}"
     Path(f"{stem}_metrics.json").write_text(json.dumps(out, indent=2, default=str))
     Path(f"{stem}_manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
     Path(f"{stem}_report.md").write_text(render_report(
         run_id=f"{model}_{name}", track=track, sut=sut, precision="UNSET", dataset_label=label, metrics=metrics,
-        thresholds_eval=thr, warnings=warnings, manifest=manifest, comparison=comp))
+        thresholds_eval=thr, warnings=warnings, manifest=manifest, comparison=comp, decision_grade=grade))
     return out

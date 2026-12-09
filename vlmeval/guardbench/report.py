@@ -37,8 +37,12 @@ def flatten(d, prefix=""):
         elif isinstance(v, (int, str, bool)) or v is None: yield key, str(v)
 
 
-def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thresholds_eval, warnings, manifest, comparison=None) -> str:
-    L = [f"# Run report: {run_id}", "",
+def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thresholds_eval, warnings, manifest, comparison=None,
+                  decision_grade=None) -> str:
+    L = [f"# Run report: {run_id}", "",]
+    if decision_grade and decision_grade.get("applies") and not decision_grade["ok"]:
+        L += [f"> **approved dataset; this run is not decision-grade: {'; '.join(decision_grade['reasons'])}**", ""]
+    L += [
          "> **No benchmark has been run on real data unless the dataset label below says so.** Fixture runs only test the harness.", "",
          f"- Track: `{track}`  |  Configuration: `{sut}`  |  Precision: `{precision}`",
          f"- Dataset licence label: **{dataset_label}**",

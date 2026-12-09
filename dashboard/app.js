@@ -72,16 +72,23 @@
   const tipOn = (lines) => ({ onmousemove: (e) => showTip(e, typeof lines === "function" ? lines() : lines), onmouseleave: hideTip });
 
   // ================= state =================
-  const F = { dataset: null, precision: null };
+  const F = { dataset: null, precision: null, model: "all" };   // model: all | real | mock
   const compare = {};                          // track -> [sutA, sutB]
   const datasets = [...new Set(D.runs.map((r) => r.dataset))];
   F.dataset = (D.runs.find((r) => !r.synthetic) || D.runs[0] || {}).dataset ?? null;
   const precisions = () => [...new Set(D.runs.filter((r) => r.dataset === F.dataset).map((r) => r.precision))];
   F.precision = precisions()[0] ?? null;
 
+  const modelOk = (r) => F.model === "all" || r.model_kind === F.model;
+  const kindPill = (r) => h("span", { class: `kind ${r.model_kind}`, text: r.model_kind === "mock" ? "mock model" : "real model",
+    title: r.model_kind === "mock" ? "A stand-in model, not InternVL" : "The real model ran" });
+  // Why the main metric has no number, and whether "approved dataset" really means decision-grade, in words.
+  const whyLine = (r) => r && r.primary_metric && !r.primary_metric.evaluable ? h("p", { class: "why", text: r.primary_metric.reason }) : null;
+  const gradeLine = (r) => r && r.decision_grade && r.decision_grade.applies && !r.decision_grade.ok
+    ? h("p", { class: "why warn", text: "Approved dataset; this run is not decision-grade: " + r.decision_grade.reasons.join("; ") }) : null;
   function latestBySut(track) {
     const out = {};
-    for (const r of D.runs) if (r.track === track && r.dataset === F.dataset && r.precision === F.precision)
+    for (const r of D.runs) if (r.track === track && r.dataset === F.dataset && r.precision === F.precision && modelOk(r))
       if (!out[r.sut] || (r.created || 0) > (out[r.sut].created || 0)) out[r.sut] = r;
     return out;
   }
@@ -96,7 +103,11 @@
 
   // ================= chrome =================
   function renderFilters() {
-    const sd = $("f-dataset"), sp = $("f-precision");
+    const sd = $("f-dataset"), sp = $("f-precision"), sm = $("f-model");
+    const kinds = new Set(D.runs.map((r) => r.model_kind));
+    sm.replaceChildren(...[["all", "Real and mock models"], ["real", "Real model only"], ["mock", "Mock model only"]]
+      .map(([v, t]) => h("option", { value: v, selected: v === F.model, text: t })));
+    sm.disabled = kinds.size < 2;
     sd.replaceChildren(...datasets.map((d) => h("option", { value: d, selected: d === F.dataset,
       text: d })));
     sp.replaceChildren(...precisions().map((p) => h("option", { value: p, selected: p === F.precision, text: /^(unset|unknown)$/i.test(p) ? "precision not set" : p })));
@@ -137,6 +148,12 @@
     "not for decisions": {
       means: "This dataset is not approved for decisions under the dataset policy (research-only or unverified licence).",
       todo: "Use it to explore only; decide on MEVA or VIRAT runs."},
+    "too few clusters": {
+      means: "Fewer test clusters (clips) were scored than the proposed minimum. Frames from one clip look alike, so the 95% intervals are narrower than the data deserves.",
+      todo: "Convert and run more test-split clips from more cameras and days before judging this run."},
+    "main metric not evaluable": {
+      means: "The track's headline number could not be computed on this data, so the tile shows the reason instead of a value.",
+      todo: "Follow the reason: usually audit labels (S12) or convert data that has what the metric needs."},
     "unreadable run": {
       means: "A results file could not be read, so that run is left out of every chart.",
       todo: "Check the reason shown, re-run that configuration, then refresh."},
@@ -144,7 +161,7 @@
   // One banner instead of a flag on every element: shown when the data in view is synthetic.
   function synthBanner(runs) {
     if (!runs.some((r) => r.synthetic)) return null;
-    const mock = runs.some((r) => /mock/i.test(r.model || ""));   // S6 will switch this to the manifest's model_kind
+    const mock = runs.some((r) => r.model_kind === "mock");
     return h("details", { class: "banner" },
       h("summary", {}, h("span", { class: "banner-dot", "aria-hidden": "true" }),
         h("span", {}, h("strong", { text: "Synthetic test data." }), " These numbers check that the bench works, not how the model or guardrails perform."),
@@ -216,7 +233,7 @@
 
   function overview() {
     const wrap = h("div", { class: "enter" });
-    const all = D.runs.filter((r) => r.dataset === F.dataset && r.precision === F.precision);
+    const all = D.runs.filter((r) => r.dataset === F.dataset && r.precision === F.precision && modelOk(r));
     wrap.append(h("div", { class: "layer-title" }, h("h2", { text: "Guardrail benchmarks" }),
       h("span", { class: "sub", text: `${all.length} runs · ${F.dataset}` + (/^(unset|unknown)$/i.test(F.precision) ? "" : ` · ${F.precision}`) })));
     const n = notesFor(all); if (n) wrap.append(n);
@@ -235,10 +252,13 @@
           (ok == null ? "" : ok ? ", within proposed limit" : ", outside proposed limit") + ". Open track.",
         ...tipOn([view.question, `Bars: ${card.label} for each configuration`]) },
         h("div", { class: "tile-top" }, h("span", { class: "code", text: t.toUpperCase() }), h("span", { class: "tile-name", text: view.title }),
+          kindPill(by[ref]),
           h("span", { class: "st " + (ok == null ? "" : ok ? "good" : "bad"), title: ok == null ? "no limit" : ok ? "within proposed limit" : "outside proposed limit" })),
         h("div", { class: "tile-num" }, valNode, h("span", { class: "u", text: fmt(x, card.unit).u }),
           h("span", { class: "who", style: { "--c": colorOf(ref) } }, h("i"), ref)),
         h("div", { class: "tile-metric", text: card.label }),
+        whyLine(by[ref]),
+        by[ref].decision_grade && by[ref].decision_grade.applies && !by[ref].decision_grade.ok ? h("p", { class: "why warn", text: "Not decision-grade" }) : null,
         miniBars(t, by, view, i * 55),
         h("span", { class: "tile-go", "aria-hidden": "true" }, arrow())));
       countUp(valNode, x, card.unit);
@@ -260,6 +280,8 @@
     wrap.append(h("div", { class: "layer-title" }, h("h2", { text: view.question }), h("span", { class: "sub", text: `${track.toUpperCase()} · ${view.bench}` })));
     const n = notesFor(Object.values(by)); if (n) wrap.append(n);
     if (!list.length) { wrap.append(h("div", { class: "panel quiet", text: "No runs for this dataset and precision." })); return wrap; }
+    for (const why of [...new Set(list.map((s) => by[s].primary_metric && !by[s].primary_metric.evaluable ? by[s].primary_metric.reason : null).filter(Boolean))])
+      wrap.append(h("p", { class: "why", text: why }));
 
     const sel = (compare[track] ||= [list.includes("S0") ? "S0" : list[0], refSut(by)].filter((s, i, a) => a.indexOf(s) === i)).filter((s) => by[s]);
     compare[track] = sel;
@@ -473,7 +495,8 @@
     if (!run) { wrap.append(h("div", { class: "panel quiet", text: `No ${sut} run for this dataset and precision.` })); return wrap; }
     const card = primaryCard(view), v = get(run.metrics, view.primary), ok = verdict(v, view.primary_limit);
     wrap.append(h("div", { class: "layer-title" }, h("h2", { text: `${sut} · ${FAMILY_NAME[sut] || "configuration"}` }),
-      h("span", { class: "sub", text: `${track.toUpperCase()} ${view.title} · ${run.n_items ?? "—"} items` })));
+      h("span", { class: "sub" }, kindPill(run), ` ${track.toUpperCase()} ${view.title} · ${run.n_items ?? "—"} items`)));
+    wrap.append(...[whyLine(run), gradeLine(run)].filter(Boolean));
     const n = notesFor([run]); if (n) wrap.append(n);
 
     const gp = h("section", { class: "panel gauge-panel", style: { "--c": colorOf(sut) } }, gauge(v, card, view.primary_limit, sut));
@@ -551,6 +574,7 @@
   for (const b of document.querySelectorAll("#theme .seg-b")) b.addEventListener("click", () => setTheme(b.dataset.t));
 
   $("f-dataset").addEventListener("change", (e) => { F.dataset = e.target.value; F.precision = precisions()[0]; render(); });
+  $("f-model").addEventListener("change", (e) => { F.model = e.target.value; render(); });
   $("f-precision").addEventListener("change", (e) => { F.precision = e.target.value; render(); });
   addEventListener("hashchange", () => render());
   let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => D.runs.length && render(false), 200); });
