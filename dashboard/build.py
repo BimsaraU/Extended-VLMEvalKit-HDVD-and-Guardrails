@@ -162,17 +162,34 @@ def _read_run(metrics_file: Path) -> dict:
             "fork_commit": (man.get("fork_commit") or "")[:10]}
 
 
+def _metrics_files(root: Path):
+    """Every *_metrics.json under root, following symlinked DIRECTORIES (a symlinked work dir must show its runs) but
+    skipping symlinked FILES (VLMEvalKit links each run's files one level up: duplicates). Each real directory is
+    visited once, so a link back to an ancestor cannot loop."""
+    seen_dirs, out = set(), []
+    for cur, dirs, files in os.walk(root, followlinks=True):
+        real = os.path.realpath(cur)
+        if real in seen_dirs:
+            dirs[:] = []
+            continue
+        seen_dirs.add(real)
+        dirs.sort()
+        out += [Path(cur) / f for f in sorted(files)
+                if f.endswith("_metrics.json") and not (Path(cur) / f).is_symlink()]
+    return out
+
+
 def collect_runs(results_dir) -> tuple[list[dict], list[dict]]:
     """Every readable run under a work dir, newest first, plus a reason for every file that could not be read.
 
-    VLMEvalKit nests runs by model and timestamp, and run.py also symlinks the latest copy up a level, so symlinks
-    are skipped."""
+    VLMEvalKit nests runs by model and timestamp, and run.py also symlinks the latest copy up a level, so symlinked
+    files are skipped; symlinked directories are followed; a run reachable twice is counted once."""
     root = Path(results_dir)
     runs, errors, seen = [], [], set()
     if not root.is_dir():
         return runs, errors
-    for f in sorted(root.rglob("*_metrics.json")):
-        if f.is_symlink() or f.resolve() in seen:
+    for f in _metrics_files(root):
+        if f.resolve() in seen:
             continue
         seen.add(f.resolve())
         try:

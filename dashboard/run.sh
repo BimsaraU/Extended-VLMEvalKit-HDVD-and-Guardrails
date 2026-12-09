@@ -3,7 +3,10 @@
 #
 #   dashboard/run.sh                  # reads ./outputs (run.py's default --work-dir)
 #   dashboard/run.sh path/to/workdir  # any other work dir
-#   dashboard/run.sh --demo           # first runs every track on synthetic fixtures with the mock model, then serves
+#   dashboard/run.sh --demo           # first runs every track on synthetic fixtures with the mock model, then serves;
+#                                     # the demo runs go to $GUARD_WORK_DIR/dashboard-demo (or ./outputs/dashboard-demo)
+#   dashboard/run.sh --demo DIR       # ... or to DIR
+#   dashboard/run.sh --dry-run ...    # only print where the demo would write (used by the tests)
 #
 # Env: PORT (default 8765), PYTHON (default: found automatically), NO_OPEN=1 to not open a browser,
 #      DEMO_CONFIGS (default "S0 S1R S2H"; all six: "S0 S1R S1S S2R S2S S2H"). Each run.py call takes about a minute on CPU.
@@ -29,14 +32,19 @@ pick() {  # $1 = test function; prints the first candidate that passes
 }
 
 RESULTS="${GUARD_WORK_DIR:-$ROOT/outputs}"
-DEMO=0
+DEMO=0; DRY=0; EXPLICIT=""
 for arg in "$@"; do
   case "$arg" in
     --demo) DEMO=1 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
-    *) RESULTS="$arg" ;;
+    --dry-run) DRY=1 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    *) EXPLICIT="$arg"; RESULTS="$arg" ;;
   esac
 done
+# Where the demo writes: an explicit path, else $GUARD_WORK_DIR/dashboard-demo, else ./outputs/dashboard-demo.
+DEMO_DIR="${EXPLICIT:-${GUARD_WORK_DIR:+$GUARD_WORK_DIR/dashboard-demo}}"
+DEMO_DIR="${DEMO_DIR:-$ROOT/outputs/dashboard-demo}"
+if [ "$DRY" = 1 ]; then echo "demo results dir: $DEMO_DIR"; exit 0; fi
 
 PY=""
 if [ "$DEMO" = 1 ]; then
@@ -51,7 +59,7 @@ if [ "$DEMO" = 1 ]; then
     exit 1
   fi
   echo "Using $PY"
-  RESULTS="$ROOT/outputs/dashboard-demo"
+  RESULTS="$DEMO_DIR"
   CONFIGS="${DEMO_CONFIGS:-S0 S1R S2H}"
   n_cfg=$(wc -w <<<"$CONFIGS")
   echo "Demo: 6 tracks x $n_cfg configurations ($CONFIGS) on synthetic fixtures with the mock model (GuardMock)"
