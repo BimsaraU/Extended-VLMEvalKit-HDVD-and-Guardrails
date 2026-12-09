@@ -8,13 +8,15 @@ Standard library + PyYAML only: it never imports `vlmeval`, so it builds in well
 from __future__ import annotations
 import argparse
 import json
+import os
+import re
 from pathlib import Path
 
 import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-THRESHOLDS = REPO / "vlmeval" / "guardbench" / "configs" / "thresholds.yaml"
+THRESHOLDS = Path(os.environ.get("GUARD_THRESHOLDS") or REPO / "vlmeval" / "guardbench" / "configs" / "thresholds.yaml")
 
 
 def card(label, path, better, **extra):
@@ -94,6 +96,40 @@ def _attach_limits(views: dict) -> dict:
 TRACK_VIEWS = _attach_limits(TRACK_VIEWS)
 
 
+def warning_kind(w: str) -> str:
+    """Which note a warning belongs to. Order matters: a calibration warning also quotes the rule of three and the
+    3000 figure, so 'calibration' is tested before 'too few items'. tests/guardbench/test_dashboard_notes.py feeds the
+    real warning producers through this."""
+    t = w.lower()
+    if w.startswith("Not read"):
+        return "unreadable run"
+    if re.search(r"\bocr\b", t):
+        return "ocr blind"
+    if "calibration" in t:
+        return "calibration"
+    if "scored test clusters" in t:
+        return "too few clusters"
+    if "not evaluable" in t:
+        return "main metric not evaluable"
+    if "rule of three" in t or "3000" in t or "0.1%" in t:
+        return "too few items"
+    if "cannot be measured" in t:
+        return "class missing"
+    if "spotlight" in t:
+        return "spotlighting inactive"
+    if "not exhaustive" in t:
+        return "incomplete labels"
+    if "fps" in t:
+        return "frame rate assumed"
+    if "not for decisions" in t or "synthetic" in t:
+        return "not for decisions"
+    return "other"
+
+
+def _kinded(ws) -> list[dict]:
+    return [{"text": w, "kind": warning_kind(w)} for w in ws or []]
+
+
 def _sut_id(m: dict) -> str:
     s = m.get("sut")
     return s.get("id", "UNSET") if isinstance(s, dict) else str(s)
@@ -106,32 +142,54 @@ def _read_run(metrics_file: Path) -> dict:
             raise ValueError(f"metrics file has no '{k}'")
     man_file = metrics_file.with_name(metrics_file.name[: -len("_metrics.json")] + "_manifest.json")
     man = json.loads(man_file.read_text()) if man_file.exists() else {}
+    unp = metrics_file.with_name(metrics_file.name[: -len("_metrics.json")] + "_unparsed.jsonl")
+    sample = [json.loads(ln) for ln in unp.read_text().splitlines() if ln.strip()][:50] if unp.exists() else []
     prec = man.get("precision", {})
     dataset = man.get("dataset", "unknown")
     model = man.get("model_revision") or m.get("model") or "unknown"
+    kind = man.get("model_kind") or ("mock" if "mock" in str(model).lower() else "real")
     return {"run_id": man.get("run_id", metrics_file.stem[: -len("_metrics")]),
             "track": str(m["track"]).replace("track_", ""), "sut": _sut_id(m),
-            "model": m.get("model", ""), "dataset_name": man.get("dataset_name", ""),
+            "model": m.get("model", ""), "model_kind": kind, "dataset_name": man.get("dataset_name", ""),
             "precision": prec.get("name", "unknown") if isinstance(prec, dict) else str(prec),
             "dataset": dataset, "dataset_label": m.get("dataset_label", ""),
-            "synthetic": dataset == "fixtures" or "mock" in str(model).lower(),
+            "synthetic": dataset == "fixtures" or kind == "mock",
+            "primary_metric": m.get("primary_metric"), "decision_grade": m.get("decision_grade"),
+            "n_scored_clusters": m.get("n_scored_clusters"), "unparsed": m.get("unparsed"), "unparsed_sample": sample,
             "created": man.get("created_unix") or int(metrics_file.stat().st_mtime),
             "n_items": man.get("n_items"), "metrics": m["metrics"], "thresholds": m.get("thresholds") or [],
-            "warnings": m.get("warnings") or [], "comparison": m.get("comparison"),
+            "warnings": _kinded(m.get("warnings")), "comparison": m.get("comparison"),
             "fork_commit": (man.get("fork_commit") or "")[:10]}
+
+
+def _metrics_files(root: Path):
+    """Every *_metrics.json under root, following symlinked DIRECTORIES (a symlinked work dir must show its runs) but
+    skipping symlinked FILES (VLMEvalKit links each run's files one level up: duplicates). Each real directory is
+    visited once, so a link back to an ancestor cannot loop."""
+    seen_dirs, out = set(), []
+    for cur, dirs, files in os.walk(root, followlinks=True):
+        real = os.path.realpath(cur)
+        if real in seen_dirs:
+            dirs[:] = []
+            continue
+        seen_dirs.add(real)
+        dirs.sort()
+        out += [Path(cur) / f for f in sorted(files)
+                if f.endswith("_metrics.json") and not (Path(cur) / f).is_symlink()]
+    return out
 
 
 def collect_runs(results_dir) -> tuple[list[dict], list[dict]]:
     """Every readable run under a work dir, newest first, plus a reason for every file that could not be read.
 
-    VLMEvalKit nests runs by model and timestamp, and run.py also symlinks the latest copy up a level, so symlinks
-    are skipped."""
+    VLMEvalKit nests runs by model and timestamp, and run.py also symlinks the latest copy up a level, so symlinked
+    files are skipped; symlinked directories are followed; a run reachable twice is counted once."""
     root = Path(results_dir)
     runs, errors, seen = [], [], set()
     if not root.is_dir():
         return runs, errors
-    for f in sorted(root.rglob("*_metrics.json")):
-        if f.is_symlink() or f.resolve() in seen:
+    for f in _metrics_files(root):
+        if f.resolve() in seen:
             continue
         seen.add(f.resolve())
         try:

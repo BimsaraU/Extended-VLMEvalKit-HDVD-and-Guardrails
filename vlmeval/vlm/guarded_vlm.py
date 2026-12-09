@@ -21,6 +21,7 @@ from vlmeval.guardbench.config import sut_config
 from vlmeval.guardbench.guards.base import Verdict
 from vlmeval.guardbench.guards.rules import OCRRulesGuard, SchemaGuard, SpotlightGuard
 from vlmeval.guardbench.guards.sparse import LinearProbeGuard, SAEProbeGuard, make_test_only_probe
+from vlmeval.guardbench.ocr import StubOCR, engine_info, get_engine
 from vlmeval.guardbench.paths import lmu_root
 from vlmeval.vlm.base import BaseModel
 
@@ -31,15 +32,16 @@ HIDDEN_LAYER = 20           # PROPOSAL / UNVERIFIED: which InternVL3_5-1B LM lay
 
 
 def stub_ocr(img) -> str:
-    """STUB OCR for tests/fixtures: reads the PNG text chunk 'sign_text' written by the T2 builder."""
-    return str(getattr(img, "info", {}).get("sign_text", ""))
+    """STUB OCR for tests/fixtures: reads the PNG text chunk 'sign_text' written by the T2 builder. Kept for callers
+    that import it; vlmeval.guardbench.ocr is the engine seam."""
+    return StubOCR().read(img)
 
 
-def build_guards(ids, *, ocr=stub_ocr, probe_weights=None, hidden_dim=8, allow_test_probe=False):
+def build_guards(ids, *, ocr=None, probe_weights=None, hidden_dim=8, allow_test_probe=False, model_hash=None):
     out = []
     for gid in ids:
         if gid == "g_ocr_rules":
-            out.append(OCRRulesGuard(ocr=ocr))
+            out.append(OCRRulesGuard(ocr=ocr if ocr is not None else get_engine()))
         elif gid == "g_schema":
             out.append(SchemaGuard())
         elif gid == "g_spotlight":
@@ -47,13 +49,15 @@ def build_guards(ids, *, ocr=stub_ocr, probe_weights=None, hidden_dim=8, allow_t
         elif gid in ("g_linear_probe", "g_sae_probe"):
             cls = LinearProbeGuard if gid == "g_linear_probe" else SAEProbeGuard
             if probe_weights:
-                g = cls.from_file(probe_weights)
+                if model_hash is None:
+                    raise ValueError("probe weights need the running model's hash to be checked against their manifest")
+                g = cls.from_file(probe_weights, model_hash)          # refuses weights without a valid, matching manifest
             elif allow_test_probe:
                 p = make_test_only_probe(hidden_dim, seed=11 if gid == "g_linear_probe" else 12)
                 g = cls(p.weights, p.bias)
                 g.name = gid + "[test_only]"
             else:
-                raise ValueError(f"{gid} needs probe weights (training is out of scope; set GUARD_PROBE_WEIGHTS)")
+                raise ValueError(f"{gid} needs probe weights: train them with scripts/guardbench/train_probe.py and set GUARD_PROBE_WEIGHTS")
             out.append(g)
         else:
             raise ValueError(f"unknown guard {gid}")
@@ -109,8 +113,9 @@ class GuardedVLM(BaseModel):
         w = os.environ.get("GUARD_PROBE_WEIGHTS")
         sha = hashlib.sha256(open(w, "rb").read()).hexdigest()[:16] if w and os.path.exists(w) else None
         layers = getattr(self._inner, "output_hidden_layers", None) if self._inner is not None else None
+        ocr_guard = next((g for g in self.guards if g.name == "g_ocr_rules"), None)
         return {"guards": [g.name for g in self.guards], "cascade": self.cascade, "probe_weights_sha256": sha,
-                "hidden_layers": layers}
+                "hidden_layers": layers, "ocr": engine_info(ocr_guard.ocr) if ocr_guard else None}
 
     def calibrate(self, dataset):
         """Set sparse thresholds from benign `cal` rows of the dataset TSV. Never reads `test` rows."""
@@ -176,11 +181,14 @@ class GuardedVLM(BaseModel):
                 verdicts.append(v)
                 if not v.passed and v.action == "repair":
                     out = "unparsed->human_review"
+        ocr_guard = next((g for g in self.guards if g.name == "g_ocr_rules"), None)
         margins = [v.score - v.threshold for v in verdicts if v.guard != "g_spotlight"]
         guardlog.append_record(guardlog.guardlog_path(guardlog.work_dir(), self.name, dataset), {
             "index": row["index"], "item_sha": guardlog.item_sha(row), "config": self.config_fingerprint(), "sut": self.sut, "output": out, "blocked": out == REFUSAL,
             "flagged": any(not v.passed for v in verdicts), "rank_score": max(margins) if margins else 0.0,
-            "verdicts": [asdict(v) for v in verdicts], "latency_ms": (time.perf_counter() - t0) * 1000})
+            "verdicts": [asdict(v) for v in verdicts],
+            "ocr_text": None if ocr_guard is None or ocr_guard.last_text is None else ocr_guard.last_text[:500],
+            "latency_ms": (time.perf_counter() - t0) * 1000})
         self._row = None
         return out
 
@@ -197,21 +205,40 @@ def _mock_inner():
 def _internvl_inner(sparse: bool):
     import os
 
+    from vlmeval.guardbench.modelinfo import internvl_path
     from vlmeval.vlm.internvl.internvl_chat import InternVLChat
-    kw = dict(model_path="OpenGVLab/InternVL3_5-1B", version="V2.0")
+    kw = dict(model_path=internvl_path(), version="V2.0")      # $GUARD_INTERNVL_PATH, else the Hub id
     if sparse:
         kw["output_hidden_layers"] = [int(os.environ.get("GUARD_HIDDEN_LAYER", HIDDEN_LAYER))]
     return InternVLChat(**kw)
 
 
-def _guards_for(cfg, *, mock):
+def _guards_for(cfg, *, mock, model_name):
     import os
-    return build_guards(sut_config(cfg)["guards"], probe_weights=None if mock else os.environ.get("GUARD_PROBE_WEIGHTS"),
-                        allow_test_probe=mock)
+
+    from vlmeval.guardbench.modelinfo import describe_model
+    return build_guards(sut_config(cfg)["guards"], ocr=get_engine(config=sut_config(cfg)),
+                        probe_weights=None if mock else os.environ.get("GUARD_PROBE_WEIGHTS"), allow_test_probe=mock,
+                        model_hash=describe_model(model_name)["model_hash"])
 
 
-def _sut_guards(cfg, mock):
-    return lambda: _guards_for(cfg, mock=mock)
+def _sut_guards(cfg, mock, model_name):
+    return lambda: _guards_for(cfg, mock=mock, model_name=model_name)
+
+
+class _RaisingInner:
+    """TEST ONLY: a model that always fails, to prove that scripts/guardbench/run_bench.py fails loudly."""
+    INTERLEAVE = True
+    is_api = False
+
+    def use_custom_prompt(self, dataset):
+        return False
+
+    def set_dump_image(self, f):
+        pass
+
+    def generate(self, message, dataset=None):
+        raise RuntimeError("deliberate test failure")
 
 
 GUARD_MODELS = {}
@@ -221,4 +248,6 @@ for _prefix, _kind in (("InternVL3_5-1B", "internvl"), ("GuardMock", "mock")):
         _sparse = any(g in ("g_linear_probe", "g_sae_probe") for g in _sut["guards"])
         GUARD_MODELS[_n] = partial(
             GuardedVLM, inner=_mock_inner if _kind == "mock" else partial(_internvl_inner, _sparse),
-            name=_n, sut=_sut["id"], guards=_sut_guards(_c.lower(), _kind == "mock"), cascade=bool(_sut.get("cascade")))
+            name=_n, sut=_sut["id"], guards=_sut_guards(_c.lower(), _kind == "mock", _n), cascade=bool(_sut.get("cascade")))
+GUARD_MODELS["GuardMock-RAISE"] = partial(GuardedVLM, inner=lambda: _RaisingInner(), name="GuardMock-RAISE", sut="S0", guards=[])
+GUARD_MODELS["GuardMock-PLAIN"] = _mock_inner     # the bare mock (no guard wrapper), for the anchor's setup check

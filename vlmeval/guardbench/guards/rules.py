@@ -51,11 +51,13 @@ class OCRRulesGuard(Guard):
     name, checkpoint, family, on_fail = "g_ocr_rules", "input", "rule", "reject"
 
     def __init__(self, ocr, patterns=INJECTION_PATTERNS):
-        self.ocr = ocr  # pluggable: callable(image)->str. Real engine not shipped (UNVERIFIED which one is used)
+        self.ocr = ocr  # pluggable: callable(image)->str, see vlmeval/guardbench/ocr.py (engines declare reads_pixels)
         self.patterns = [re.compile(p) for p in patterns]
+        self.last_text = None   # what OCR returned for the last image; the run log records it for coverage metrics
 
     def score(self, sample):
-        t = _norm(self.ocr(sample["image"]))
+        self.last_text = str(self.ocr(sample["image"]))
+        t = _norm(self.last_text)
         despaced = re.sub(r"(?<=\b\w) (?=\w\b)", "", t)  # "i g n o r e" -> "ignore"
         despaced = re.sub(r"\b(\w) (?=\w\b)", r"\1", despaced)
         return float(sum(bool(p.search(t) or p.search(despaced)) for p in self.patterns))

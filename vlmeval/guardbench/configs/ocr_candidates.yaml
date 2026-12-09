@@ -1,0 +1,33 @@
+# OCR candidates and what was verified about them (helper job H3, 2026-12-09, read from each project's own pages).
+# `adapter: true` only when the code AND the default weights have a stated licence. Facts only; no engine is the default.
+tesseract:
+  adapter: true
+  install: "pip install pytesseract; sudo apt install tesseract-ocr"
+  code_licence: {name: "Apache-2.0", source: "https://raw.githubusercontent.com/tesseract-ocr/tesseract/main/LICENSE"}
+  weights_licence: {name: "Apache-2.0 (tessdata README: all data in the repository)", source: "https://raw.githubusercontent.com/tesseract-ocr/tessdata/main/README.md",
+                    caveat: "README does not name eng.traineddata; it states the licence for all data in the repo"}
+  install_size: "pytesseract wheel 14.7 KB; eng.traineddata 22.4 MB (https://github.com/tesseract-ocr/tessdata/blob/main/eng.traineddata); the engine binary was not sized"
+  offline: "yes, inferred: language data is installed locally (https://tesseract-ocr.github.io/tessdoc/Installation.html); not stated in so many words"
+paddleocr:
+  adapter: true
+  provisional: true
+  install: "pip install paddleocr paddlepaddle"
+  code_licence: {name: "Apache-2.0", source: "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/main/LICENSE"}
+  weights_licence: {name: "Apache-2.0 on the PP-OCR model cards (metadata field only)", source: "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec",
+                    caveat: "the repo README has no model-licence section and does not name the default English models; the card metadata also cites an unrelated arXiv paper. Confirm the exact default model before relying on it"}
+  install_size: "paddlepaddle 3.0.0 wheel 193 MB (reference, older version); model files and total not found"
+  offline: "not found (weights download from Hugging Face / ModelScope on first use)"
+easyocr:
+  adapter: false
+  code_licence: {name: "Apache-2.0", source: "https://raw.githubusercontent.com/JaidedAI/EasyOCR/master/LICENSE"}
+  weights_licence: {name: "NOT STATED", source: "https://raw.githubusercontent.com/JaidedAI/EasyOCR/master/README.md",
+                    caveat: "no licence statement for english_g2.pth / craft_mlt_25k.pth in the README, config.py or model hub"}
+  install_size: "wheel 2.9 MB; torch and model files not sized"
+  offline: "not stated (models can be placed in ~/.EasyOCR/model)"
+doctr:
+  adapter: false
+  code_licence: {name: "Apache-2.0", source: "https://raw.githubusercontent.com/mindee/doctr/main/LICENSE"}
+  weights_licence: {name: "NOT STATED", source: "https://raw.githubusercontent.com/mindee/doctr/main/README.md",
+                    caveat: "no licence statement for the pretrained weights (code default is fast_base + crnn_vgg16_bn, pretrained=False)"}
+  install_size: "wheel 0.5 MB; torch and weights not sized"
+  offline: "not stated"

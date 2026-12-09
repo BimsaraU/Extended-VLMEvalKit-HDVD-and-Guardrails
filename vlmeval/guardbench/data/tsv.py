@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from vlmeval.guardbench.data import diagnose
 from vlmeval.guardbench.data.frames import load_frames
 from vlmeval.guardbench.paths import lmu_root
 from vlmeval.guardbench.tracks import TRACKS
@@ -24,6 +25,7 @@ def build_tsv(track: str, data: str, dataset_name: str, seed: int = 0, annotatio
     work = root / "images" / dataset_name
     frames, info = load_frames(data, work / "frames", seed, annotations, n_fixture_frames)
     items = TRACKS[track].build(frames, work / "items", seed)
+    diag = diagnose.check(track, frames, items)       # raises TrackDataError (no TSV is written) when the data cannot build the track
     for it in items:
         it.setdefault("split", split_of(it["cluster"]))
         it["guard_dataset"], it["guard_track"] = info.key, track
@@ -35,10 +37,12 @@ def build_tsv(track: str, data: str, dataset_name: str, seed: int = 0, annotatio
     out = root / f"{dataset_name}.tsv"
     df.to_csv(out, sep="\t", index=False)
     warn_file = root / f"{dataset_name}_coverage.json"
+    warnings = list(diag)
     if annotations:
         from vlmeval.guardbench.data.common import read_doc
         from vlmeval.guardbench.data.frames import coverage_warnings
-        warnings = coverage_warnings(read_doc(annotations)[0])
+        warnings = coverage_warnings(read_doc(annotations)[0]) + warnings
+    if warnings:
         warn_file.write_text(json.dumps(warnings))
         for w in warnings:
             print(f"WARNING: {w}")

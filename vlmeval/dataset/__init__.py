@@ -402,11 +402,11 @@ CUSTOM_DATASET = [
 DATASET_COLLECTION = [ConcatDataset, ConcatVideoDataset]
 
 # Modified for guardrail benchmarking: guardrail datasets (see GUARDBENCH_CHANGES.md)
-from .guardbench import GUARD_CLASSES  # noqa: E402
+from .guardbench import ANCHOR_CLASSES, GUARD_CLASSES  # noqa: E402
 
-globals().update({c.__name__: c for c in GUARD_CLASSES})  # run.py does `from vlmeval.dataset import *`
+globals().update({c.__name__: c for c in GUARD_CLASSES + ANCHOR_CLASSES})  # run.py does `from vlmeval.dataset import *`
 
-DATASET_CLASSES = IMAGE_DATASET + VIDEO_DATASET + AUDIO_DATASET + TEXT_DATASET + CUSTOM_DATASET + DATASET_COLLECTION + GUARD_CLASSES  # noqa: E501
+DATASET_CLASSES = IMAGE_DATASET + VIDEO_DATASET + AUDIO_DATASET + TEXT_DATASET + CUSTOM_DATASET + DATASET_COLLECTION + GUARD_CLASSES + ANCHOR_CLASSES  # noqa: E501
 SUPPORTED_DATASETS = []
 for DATASET_CLS in DATASET_CLASSES:
     SUPPORTED_DATASETS.extend(DATASET_CLS.supported_datasets())

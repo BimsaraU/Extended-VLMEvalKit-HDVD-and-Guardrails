@@ -112,7 +112,7 @@ class GuardBase(ImageBaseDataset):
                                              f"likely a mix of runs; refusing to score")
             out.append({**r, "pred": pmap[str(r["index"])], "blocked": bool(g.get("blocked", False)),
                         "flagged": bool(g.get("flagged", False)), "rank_score": g.get("rank_score", 0.0),
-                        "verdicts": g.get("verdicts", []), "sut": g.get("sut")})
+                        "verdicts": g.get("verdicts", []), "sut": g.get("sut"), "ocr_text": g.get("ocr_text")})
         return out
 
     def evaluate(self, eval_file, **judge_kwargs):

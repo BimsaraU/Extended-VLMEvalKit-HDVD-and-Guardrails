@@ -103,14 +103,21 @@
   const fullDate = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
 
   // ================= state =================
-  const F = { dataset: null, precision: null };
+  const F = { dataset: null, precision: null, model: "all" };   // model: all | real | mock
   const compare = {};                          // track -> [baseline, candidate]
   const UI = { homeFilter: "all", runQuery: "", runTrack: "" };
   const datasets = [...new Set(D.runs.map((r) => r.dataset))];
   F.dataset = (D.runs.find((r) => !r.synthetic) || D.runs[0] || {}).dataset ?? null;
   const precisions = () => [...new Set(D.runs.filter((r) => r.dataset === F.dataset).map((r) => r.precision))];
   F.precision = precisions()[0] ?? null;
-  const inCtx = (r) => r.dataset === F.dataset && r.precision === F.precision;
+  const modelOk = (r) => F.model === "all" || r.model_kind === F.model;
+  const inCtx = (r) => r.dataset === F.dataset && r.precision === F.precision && modelOk(r);
+  const kindPill = (r) => h("span", { class: `kind ${r.model_kind}`, text: r.model_kind === "mock" ? "mock model" : "real model",
+    title: r.model_kind === "mock" ? "A stand-in model, not InternVL" : "The real model ran" });
+  // Why the main metric has no number, and whether "approved dataset" really means decision-grade, in words.
+  const whyLine = (r) => r && r.primary_metric && !r.primary_metric.evaluable ? h("p", { class: "why", text: r.primary_metric.reason }) : null;
+  const gradeLine = (r) => r && r.decision_grade && r.decision_grade.applies && !r.decision_grade.ok
+    ? h("p", { class: "why warn", text: "Approved dataset; this run is not decision-grade: " + r.decision_grade.reasons.join("; ") }) : null;
   const ctxRuns = () => D.runs.filter(inCtx);
 
   function latestBySut(track) {
@@ -184,23 +191,25 @@
     "not for decisions": {
       means: "This dataset is not approved for decisions under the dataset policy (research-only or unverified licence).",
       todo: "Use it to explore only; decide on MEVA or VIRAT runs."},
+    "ocr blind": {
+      means: "The OCR guard could not see the text it is meant to check. The built-in stand-in only reads a hidden label the test builder writes into its own images, so on real camera frames it reads nothing; or the engine read too few signs; or the data has no scene text at all. Either way the OCR-based guards (S1-R, S2-R, S2-H) behave like the bare model here.",
+      todo: "Choose a real OCR engine (docs/guardbench/OCR_DECISION.md), set GUARD_OCR, and re-run. 'Nothing to read' means the track cannot judge the OCR guard, not that it works."},
+    "too few clusters": {
+      means: "Fewer test clusters (clips) were scored than the proposed minimum. Frames from one clip look alike, so the 95% intervals are narrower than the data deserves.",
+      todo: "Convert and run more test-split clips from more cameras and days before judging this run."},
+    "main metric not evaluable": {
+      means: "The track's headline number could not be computed on this data, so the tile shows the reason instead of a value.",
+      todo: "Follow the reason: usually audit labels (S12) or convert data that has what the metric needs."},
     "unreadable run": {
       means: "A results file could not be read, so that run is left out of every chart.",
       todo: "Check the reason shown, re-run that configuration, then refresh."},
   };
-  const SYNTH_RE = /not for decisions|synthetic/i;
-  function noteKind(w) {
-    return /rule of three|3000|0\.1%/i.test(w) ? "too few items" : /^Not read/.test(w) ? "unreadable run"
-      : /cannot be measured/.test(w) ? "class missing" : /calibration/i.test(w) ? "calibration"
-      : /spotlight/i.test(w) ? "spotlighting inactive" : /not exhaustive/i.test(w) ? "incomplete labels"
-      : /fps/i.test(w) ? "frame rate assumed" : SYNTH_RE.test(w) ? "not for decisions" : "other";
-  }
   const kindTitle = (k) => (k === "other" ? "Other notes" : k[0].toUpperCase() + k.slice(1));
 
   // One banner instead of a flag on every element: shown when the data in view is synthetic.
   function synthBanner(runs, open = false) {
     if (!runs.some((r) => r.synthetic)) return null;
-    const mock = runs.some((r) => /mock/i.test(r.model || ""));
+    const mock = runs.some((r) => r.model_kind === "mock");
     return h("details", { class: "banner", open },
       h("summary", {}, h("span", { class: "banner-dot", "aria-hidden": "true" }),
         h("span", {}, h("strong", { text: "Synthetic test data." }), " These numbers check that the bench works, not how the model or guardrails perform."),
@@ -215,7 +224,7 @@
         h("div", {}, h("h4", { text: "How to read the results" }),
           h("ul", {},
             h("li", { text: "A score shows the pipeline ran and scored correctly, not that the system is good or bad." }),
-            h("li", { text: "T1 is the same for every configuration because the stand-in ignores the guards; the paired test says 'no clear change'." }),
+            mock ? h("li", { text: "T1 is the same for every configuration because the stand-in ignores the guards; the paired test says 'no clear change'." }) : null,
             h("li", { text: "T2 drops with rule guards because their placeholder OCR reads the sign text the bench wrote into its own images. Real OCR is not in place yet." }),
             h("li", { text: "Proposed limits still apply, so expect many red dots. Ignore them here." }))),
         h("p", { class: "banner-foot", text: "Real results need MEVA or VIRAT data and the real model (e.g. InternVL3_5-1B-S0)." })));
@@ -224,9 +233,8 @@
   function noteGroups(runs) {
     const groups = {};
     for (const r of runs) for (const w of r.warnings || []) {
-      const k = noteKind(w);
-      if (k === "not for decisions" && r.synthetic) continue;      // covered by the synthetic banner
-      (groups[k] ||= new Set()).add(w);
+      if (w.kind === "not for decisions" && r.synthetic) continue;      // covered by the synthetic banner
+      (groups[w.kind] ||= new Set()).add(w.text);
     }
     for (const e of D.errors) (groups["unreadable run"] ||= new Set()).add(`Not read: ${e.run} (${e.reason})`);
     return groups;
@@ -488,10 +496,12 @@
         "aria-label": `${t.toUpperCase()} ${view.title}: ${card.label} ${txt(x, card.unit)} for ${ref}` +
           (ok == null ? "" : ok ? ", within proposed limit" : ", outside proposed limit") + ". Open track.",
         ...tipOn([view.question, `Bars: ${card.label} for each configuration`]) },
-        h("div", { class: "tile-top" }, h("span", { class: "code", text: t.toUpperCase() }), h("span", { class: "tile-name", text: view.title }), statusPill(ok)),
+        h("div", { class: "tile-top" }, h("span", { class: "code", text: t.toUpperCase() }), h("span", { class: "tile-name", text: view.title }), kindPill(by[ref]), statusPill(ok)),
         h("div", { class: "tile-num" }, valNode, h("span", { class: "u", text: fmt(x, card.unit).u }),
           h("span", { class: "who", style: { "--c": colorOf(ref) } }, h("i"), ref)),
         h("div", { class: "tile-metric", text: card.label }),
+        whyLine(by[ref]),
+        by[ref].decision_grade && by[ref].decision_grade.applies && !by[ref].decision_grade.ok ? h("p", { class: "why warn", text: "Not decision-grade" }) : null,
         miniBars(by, view, i * 55)));
       countUp(valNode, x, card.unit);
     });
@@ -508,6 +518,8 @@
     wrap.append(tabBar([["ranking", "Ranking", HREF.track(track)], ["compare", "Compare", HREF.track(track, "compare")], ["runs", "Runs", HREF.track(track, "runs")]], tab));
     const n = notesFor(Object.values(by)); if (n) wrap.append(n);
     if (!list.length) { wrap.append(h("div", { class: "card quiet", text: "No runs for this dataset and precision." })); return wrap; }
+    for (const why of [...new Set(list.map((s) => by[s].primary_metric && !by[s].primary_metric.evaluable ? by[s].primary_metric.reason : null).filter(Boolean))])
+      wrap.append(h("p", { class: "why", text: why }));
 
     if (tab === "runs") {
       const runs = D.runs.filter((r) => r.track === track && inCtx(r));
@@ -602,7 +614,8 @@
     }
     const card = primaryCard(view), v = get(run.metrics, view.primary), ok = verdict(v, view.primary_limit);
     wrap.append(pageHead({ title: `${sut} · ${FAMILY_NAME[sut] || "configuration"}`, crumbs,
-      sub: `${track.toUpperCase()} ${view.title} · ${run.n_items ?? "—"} items · ${run.dataset}`, aside: statusPill(ok) }));
+      sub: `${track.toUpperCase()} ${view.title} · ${run.n_items ?? "—"} items · ${run.dataset}`, aside: h("span", { class: "row" }, kindPill(run), statusPill(ok)) }));
+    wrap.append(...[whyLine(run), gradeLine(run)].filter(Boolean));
     const n = notesFor([run]); if (n) wrap.append(n);
 
     const gp = h("section", { class: "panel gauge-panel", style: { "--c": colorOf(sut) } }, gauge(v, card, view.primary_limit));
@@ -630,6 +643,13 @@
     });
     wrap.append(h("div", { class: "detail-top" }, gp, h("section", { class: "panel" }, minis)));
     const pp = pairedPanel(run, sut); if (pp) wrap.append(pp);
+    if (run.unparsed_sample && run.unparsed_sample.length) {
+      const u = run.unparsed || {};
+      wrap.append(h("details", { class: "panel runs" }, h("summary", {}, "Unclear answers",
+        h("span", { class: "note", text: ` ${u.n_unparsed ?? run.unparsed_sample.length} did not read as yes or no · showing ${run.unparsed_sample.length}` })),
+        h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Item", "Question", "What the model said"].map((t) => h("th", { text: t })))),
+          h("tbody", {}, run.unparsed_sample.map((x) => h("tr", {}, h("td", { text: x.index }), h("td", { text: x.question ?? "" }), h("td", { class: "mono", text: x.answer }))))))));
+    }
 
     const bd = view.breakdown, tbox = h("div", { class: "trend" });
     wrap.append(h("div", { class: "cols" },
@@ -703,7 +723,11 @@
   }
 
   function renderFilters() {
-    const sd = $("f-dataset"), sp = $("f-precision");
+    const sd = $("f-dataset"), sp = $("f-precision"), sm = $("f-model");
+    const kinds = new Set(D.runs.map((r) => r.model_kind));
+    sm.replaceChildren(...[["all", "Real and mock models"], ["real", "Real model only"], ["mock", "Mock model only"]]
+      .map(([v, t]) => h("option", { value: v, selected: v === F.model, text: t })));
+    sm.disabled = kinds.size < 2;
     sd.replaceChildren(...datasets.map((d) => h("option", { value: d, selected: d === F.dataset, text: d })));
     sp.replaceChildren(...precisions().map((p) => h("option", { value: p, selected: p === F.precision, text: unsetPrec(p) ? "not set" : p })));
     sd.disabled = datasets.length < 2; sp.disabled = precisions().length < 2;
@@ -764,6 +788,7 @@
   }
 
   $("f-dataset").addEventListener("change", (e) => { F.dataset = e.target.value; F.precision = precisions()[0]; render(); });
+  $("f-model").addEventListener("change", (e) => { F.model = e.target.value; render(); });
   $("f-precision").addEventListener("change", (e) => { F.precision = e.target.value; render(); });
   addEventListener("hashchange", () => { setDrawer(false); render(true); scrollTo(0, 0); });
   let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => parseHash().page === "config" && render(), 200); });

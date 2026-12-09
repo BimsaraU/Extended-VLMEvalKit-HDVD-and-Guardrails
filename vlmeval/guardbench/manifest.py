@@ -21,8 +21,21 @@ def _git_head():
         return "unknown"
 
 
+def file_sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def build_manifest(*, run_id, track, sut, precision, seed, item_ids, dataset, dataset_label, model_rev,
-                   prompt_templates, latencies_ms, hardware_tag="cpu-generic", extra=None) -> dict:
+                   prompt_templates, latencies_ms, hardware_tag="cpu-generic", extra=None, model=None, hardware=None,
+                   dataset_tsv=None, config=None) -> dict:
+    """`model` (modelinfo.describe_model), `hardware` (modelinfo.hardware_info) and `dataset_tsv` (path) make the
+    manifest say what actually ran."""
+    hw = hardware or {"hardware_tag": hardware_tag, "gpu": None}
+    tsv = Path(dataset_tsv) if dataset_tsv else None
     return {
         "run_id": run_id, "track": track, "sut": sut, "precision": precision, "seed": seed,
         "n_items": len(item_ids), "item_ids": list(item_ids),
@@ -33,7 +46,9 @@ def build_manifest(*, run_id, track, sut, precision, seed, item_ids, dataset, da
         "dataset": dataset, "dataset_label": dataset_label,
         "dataset_version": "fixtures-v1" if dataset == "fixtures" else "UNSET",
         "model_revision": model_rev, "prompt_template_versions": prompt_templates,
-        "hostname": socket.gethostname(), "hardware_tag": hardware_tag, "platform": platform.platform(),
+        "hostname": socket.gethostname(), "hardware_tag": hw["hardware_tag"], "gpu": hw.get("gpu"), "platform": platform.platform(),
         "latency_ms": {"per_item": list(latencies_ms)},  # T9 profiling is out of scope; latency recorded only
+        **(model or {}), "config": config,
+        "dataset_tsv_sha256": file_sha256(tsv) if tsv and tsv.exists() else None,
         "created_unix": int(time.time()), **(extra or {}),
     }
