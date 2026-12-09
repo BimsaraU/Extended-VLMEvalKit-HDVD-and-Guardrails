@@ -8,3 +8,7 @@ min_scored_clusters:
   value: 10
   status: proposal
   note: "fewer scored test clusters than this and the run is not decision-grade (S6, decision D3)"
+min_free_gpu_gb:
+  value: 4
+  status: proposal
+  note: "scripts/guardbench/doctor.py fails when less GPU memory than this is free (InternVL3_5-1B in bf16 needs about 2 GB plus activations)"

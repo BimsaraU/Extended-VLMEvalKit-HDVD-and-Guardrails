@@ -1,0 +1,14 @@
+# Known-good stack for the guardbench real-model runs (InternVL3_5-1B remote-code checkpoint, offline).
+# Install:  pip install -r requirements.txt -c requirements/guardbench-constraints.txt
+# Check:    python scripts/guardbench/doctor.py
+datasets==5.0.1
+gradio==5.50.0
+gradio_client==1.14.0
+huggingface_hub==0.36.2
+pandas==2.3.3
+sentence-transformers==5.7.0
+tokenizers==0.22.2
+transformers==4.57.1
+# torch / torchvision are NOT pinned here yet: they depend on the CUDA build of the machine that runs the real model.
+# Pin them from that machine:  pip list 2>/dev/null | grep -iE '^(torch|torchvision) '
+# (The development laptop has CPU wheels, torch 2.15.0+cpu / torchvision 0.29.2+cpu; that is not the GPU stack.)

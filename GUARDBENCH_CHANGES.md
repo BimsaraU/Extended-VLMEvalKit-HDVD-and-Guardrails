@@ -20,6 +20,7 @@ that every other changed path is listed below (as a backticked path).
 | `.pre-commit-config.yaml` | flake8 `exclude` extended with the guardbench paths | guardbench code is written compactly (one-line guards/scorers, semicolons); isort, yapf and the whitespace hooks still run on it |
 | `README.md` | 4-line note at the top pointing to `docs/guardbench/README.md` | tell readers what this fork adds |
 | `NOTICE` | new file (not present upstream) | Apache-2.0 §4: state this project's modifications |
+| `requirements/guardbench-constraints.txt` | new file (not present upstream) | the known-good package stack for real-model runs, checked by `scripts/guardbench/doctor.py` |
 
 ## Environment findings (Task 1, Step 5)
 
