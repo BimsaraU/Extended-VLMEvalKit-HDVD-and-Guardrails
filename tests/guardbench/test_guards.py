@@ -74,9 +74,9 @@ def test_probe_guard_calibrate_on_cal_split():
 def test_probe_loads_weights_from_file(tmp_path):
     p = make_test_only_probe(dim=4, seed=0)
     f = tmp_path / "w.npz"; np.savez(f, weights=p.weights, bias=p.bias)
-    g = LinearProbeGuard.from_file(f)
+    g = LinearProbeGuard._load_unverified(f)
     assert g.score({"hidden": np.ones((2, 4))}).shape == (2,)
-    sae = SAEProbeGuard.from_file(f)  # interface: same file layout + optional encoder
+    sae = SAEProbeGuard._load_unverified(f)  # interface: same file layout + optional encoder
     assert sae.family == "sparse"
 
 

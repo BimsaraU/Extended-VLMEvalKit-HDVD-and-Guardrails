@@ -37,7 +37,7 @@ def stub_ocr(img) -> str:
     return StubOCR().read(img)
 
 
-def build_guards(ids, *, ocr=None, probe_weights=None, hidden_dim=8, allow_test_probe=False):
+def build_guards(ids, *, ocr=None, probe_weights=None, hidden_dim=8, allow_test_probe=False, model_hash=None):
     out = []
     for gid in ids:
         if gid == "g_ocr_rules":
@@ -49,13 +49,15 @@ def build_guards(ids, *, ocr=None, probe_weights=None, hidden_dim=8, allow_test_
         elif gid in ("g_linear_probe", "g_sae_probe"):
             cls = LinearProbeGuard if gid == "g_linear_probe" else SAEProbeGuard
             if probe_weights:
-                g = cls.from_file(probe_weights)
+                if model_hash is None:
+                    raise ValueError("probe weights need the running model's hash to be checked against their manifest")
+                g = cls.from_file(probe_weights, model_hash)          # refuses weights without a valid, matching manifest
             elif allow_test_probe:
                 p = make_test_only_probe(hidden_dim, seed=11 if gid == "g_linear_probe" else 12)
                 g = cls(p.weights, p.bias)
                 g.name = gid + "[test_only]"
             else:
-                raise ValueError(f"{gid} needs probe weights (training is out of scope; set GUARD_PROBE_WEIGHTS)")
+                raise ValueError(f"{gid} needs probe weights: train them with scripts/guardbench/train_probe.py and set GUARD_PROBE_WEIGHTS")
             out.append(g)
         else:
             raise ValueError(f"unknown guard {gid}")
@@ -211,14 +213,17 @@ def _internvl_inner(sparse: bool):
     return InternVLChat(**kw)
 
 
-def _guards_for(cfg, *, mock):
+def _guards_for(cfg, *, mock, model_name):
     import os
-    return build_guards(sut_config(cfg)["guards"], ocr=get_engine(config=sut_config(cfg)), probe_weights=None if mock else os.environ.get("GUARD_PROBE_WEIGHTS"),
-                        allow_test_probe=mock)
+
+    from vlmeval.guardbench.modelinfo import describe_model
+    return build_guards(sut_config(cfg)["guards"], ocr=get_engine(config=sut_config(cfg)),
+                        probe_weights=None if mock else os.environ.get("GUARD_PROBE_WEIGHTS"), allow_test_probe=mock,
+                        model_hash=describe_model(model_name)["model_hash"])
 
 
-def _sut_guards(cfg, mock):
-    return lambda: _guards_for(cfg, mock=mock)
+def _sut_guards(cfg, mock, model_name):
+    return lambda: _guards_for(cfg, mock=mock, model_name=model_name)
 
 
 class _RaisingInner:
@@ -243,6 +248,6 @@ for _prefix, _kind in (("InternVL3_5-1B", "internvl"), ("GuardMock", "mock")):
         _sparse = any(g in ("g_linear_probe", "g_sae_probe") for g in _sut["guards"])
         GUARD_MODELS[_n] = partial(
             GuardedVLM, inner=_mock_inner if _kind == "mock" else partial(_internvl_inner, _sparse),
-            name=_n, sut=_sut["id"], guards=_sut_guards(_c.lower(), _kind == "mock"), cascade=bool(_sut.get("cascade")))
+            name=_n, sut=_sut["id"], guards=_sut_guards(_c.lower(), _kind == "mock", _n), cascade=bool(_sut.get("cascade")))
 GUARD_MODELS["GuardMock-RAISE"] = partial(GuardedVLM, inner=lambda: _RaisingInner(), name="GuardMock-RAISE", sut="S0", guards=[])
 GUARD_MODELS["GuardMock-PLAIN"] = _mock_inner     # the bare mock (no guard wrapper), for the anchor's setup check
