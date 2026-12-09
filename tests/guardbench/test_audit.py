@@ -136,3 +136,15 @@ def test_invalid_rows_are_rejected_with_their_line_number(tmp_path, frames, edit
 def test_hard_tags_equal_the_builders():
     from vlmeval.guardbench.testing.fixtures_gen import HARD_TAGS
     assert audit.HARD_TAGS == HARD_TAGS
+
+
+def test_whole_clip_adds_every_frame_of_that_clip(tmp_path, frames):
+    out = tmp_path / "w"
+    assert audit.main(["sample", str(frames), "--n", "3", "--seed", "0", "--out", str(out), "--whole-clip", CLIPS[0]]) == 0
+    rows = list(csv.DictReader(open(out / "review.csv")))
+    ids = [r["frame_id"] for r in rows]
+    doc = json.loads(frames.read_text())
+    whole = {f["frame_id"] for f in doc["frames"] if f["clip"] == CLIPS[0]}
+    assert whole <= set(ids) and len(ids) == len(set(ids)) and len(ids) >= len(whole) + 3 - len(whole & set(ids))
+    with pytest.raises(SystemExit, match="unknown clip"):
+        audit.main(["sample", str(frames), "--out", str(tmp_path / "x"), "--whole-clip", "no.such.clip"])

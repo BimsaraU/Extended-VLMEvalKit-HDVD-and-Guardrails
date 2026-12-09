@@ -18,12 +18,12 @@ size it is; the scripts print the same and stop until you agree (`--yes`). The b
 mkdir -p ~/guardbench && cd ~/guardbench
 git clone https://github.com/BimsaraU/Extended-VLMEvalKit-HDVD-and-Guardrails.git Extended-VLMEvalKit
 cd Extended-VLMEvalKit
-git switch feat/bench-completion      # until it is merged to main; skip this line afterwards
+git switch feat/bench-completion      # until it is merged to main (if git says it does not exist, ask the owner to push it); skip afterwards
 python3 -m venv ~/guardbench/env && source ~/guardbench/env/bin/activate
 ```
 
-Install torch for your CUDA version first (see https://pytorch.org/get-started/locally/), then the rest with the known-good
-pins. `polygon3` fails to build on some machines and is only used by specific datasets, so it is left out; `rouge_score` is
+Install torch for your CUDA version first: `nvidia-smi` shows the driver's CUDA version, and https://pytorch.org/get-started/locally/
+gives the exact `pip install torch torchvision --index-url ...` line for it. Then the rest, with the known-good pins. `polygon3` fails to build on some machines and is only used by specific datasets, so it is left out; `rouge_score` is
 needed and not in `requirements.txt`:
 
 ```bash
@@ -32,14 +32,15 @@ pip install -r /tmp/guardbench-req.txt -c requirements/guardbench-constraints.tx
 pip install -e . --no-deps
 ```
 
-After torch is in, write its exact versions into the constraints file so the next machine matches
-(`pip list 2>/dev/null | grep -iE '^(torch|torchvision) '`).
+After torch is in, record its exact versions so the next machine matches: run
+`pip list 2>/dev/null | grep -iE '^(torch|torchvision) '`, then in `requirements/guardbench-constraints.txt` replace the comment
+lines about torch with two lines `torch==<version>` and `torchvision==<version>` (the doctor then checks them), and commit that file.
 
 The model (**about 2 GB; check the repo page before you download; needs your OK**). Use the *remote-code* repo, not the `-HF`
 one: only it has `.chat()`:
 
 ```bash
-pip install -U "huggingface_hub[cli]"
+pip install "huggingface_hub[cli]==0.36.2"          # the pinned version: do not upgrade it
 huggingface-cli download OpenGVLab/InternVL3_5-1B --local-dir ~/guardbench/models/InternVL3_5-1B
 ```
 
@@ -50,9 +51,10 @@ mkdir -p ~/guardbench/{work,data,sut,lmu,agreements}
 cat > ~/guardbench/guardbench.env <<'EOF'
 # --- where things live (all outside the repo) ---
 export LMUData=~/guardbench/lmu                  # this bench's TSVs. NEVER another bench's LMUData
-export EXISTING_LMUDATA=<the other benches' LMUData, so the doctor can refuse a mix-up>
+export EXISTING_LMUDATA=<path of the other bench LMUData; delete this line if there is none>
 export GUARD_WORK_DIR=~/guardbench/work          # runs, guard logs, anchor references
 export GUARD_DATA_ROOT=~/guardbench/data         # fetched videos, extracted frames, annotations
+export MEVA_DIR=~/guardbench/data/meva           # shorthand used by the commands below (not read by the code)
 # --- the model ---
 export GUARD_INTERNVL_PATH=~/guardbench/models/InternVL3_5-1B
 export HF_HUB_OFFLINE=1                          # the model is on disk; nothing may fetch
@@ -70,9 +72,11 @@ unset USE_HUB_KERNELS                            # transformers 5.x would try to
 EOF
 ```
 
-Edit the `<...>` line, then:
+Edit the `<...>` line (or delete it), then. **Every new shell starts with these three lines** (the venv, the repo, the variables):
 
 ```bash
+source ~/guardbench/env/bin/activate
+cd ~/guardbench/Extended-VLMEvalKit
 source ~/guardbench/guardbench.env
 ```
 
@@ -113,31 +117,31 @@ signed agreement (section 4b).
 List what can be fetched (about 17 MB of annotation files and a bucket listing, no videos; stops until you pass `--yes`):
 
 ```bash
-python scripts/guardbench/meva_candidates.py --out ~/guardbench/data/meva/candidates.csv --yes
+python scripts/guardbench/meva_candidates.py --out $MEVA_DIR/candidates.csv --yes
 ```
 
 Plan: the split (`cal` = `crc32(clip) % 100 < 30`), size, camera, date and vehicle flag per clip, and a proposed set of at least 10
 test-split clips with vehicles spread over cameras and days. A HEAD request at most; nothing is downloaded:
 
 ```bash
-python scripts/guardbench/fetch.py plan meva ~/guardbench/data/meva/candidates.csv --out ~/guardbench/data/meva/plan.csv --want-test 10 --want-vehicles
+python scripts/guardbench/fetch.py plan meva $MEVA_DIR/candidates.csv --out $MEVA_DIR/plan.csv --want-test 10 --want-vehicles
 ```
 
 The last line prints the number of cameras, days and the total bytes. Look at `plan.csv` (column `selected`). Download only when the
 size is acceptable (**the default proposal is about 1.6 GB**):
 
 ```bash
-python scripts/guardbench/fetch.py get ~/guardbench/data/meva/plan.csv --dest ~/guardbench/data/meva
+python scripts/guardbench/fetch.py get $MEVA_DIR/plan.csv --dest $MEVA_DIR
 ```
 
 That prints WHAT, FROM, SIZE and LICENCE and stops. To go ahead:
 
 ```bash
-python scripts/guardbench/fetch.py get ~/guardbench/data/meva/plan.csv --dest ~/guardbench/data/meva --yes
+python scripts/guardbench/fetch.py get $MEVA_DIR/plan.csv --dest $MEVA_DIR --yes
 ```
 
 It skips files whose size already matches, re-fetches partial ones, clones only the needed `*.geom.yml` and `*.types.yml` files and
-writes `~/guardbench/data/meva/PROVENANCE.md` (source, licence, date, sizes, SHA-256).
+writes `$MEVA_DIR/PROVENANCE.md` (source, licence, date, sizes, SHA-256).
 
 ### 4b. VIRAT (only if you have the signed agreement)
 
@@ -150,26 +154,38 @@ echo 'export GUARD_VIRAT_AGREEMENT=~/guardbench/agreements/virat-signed.pdf' >> 
 source ~/guardbench/guardbench.env
 ```
 
-`fetch.py` does not script the VIRAT download; fetch it as described in [`DATASETS.md`](DATASETS.md) and convert with
-`convert.py convert virat`.
+Put the signed record where the env line expects it:
+
+```bash
+cp <your signed agreement PDF> ~/guardbench/agreements/virat-signed.pdf
+```
+
+`fetch.py` does not script the VIRAT download: get the VIRAT Release 2.0 annotations (`<clip>.viratdata.objects.txt`) and videos
+(`<clip>.mp4`) from the source listed in [`DATASETS.md`](DATASETS.md) into `~/guardbench/data/virat/{annotations,videos}`, then:
+
+```bash
+python scripts/guardbench/convert.py convert virat --annotations-dir ~/guardbench/data/virat/annotations --out ~/guardbench/data/virat/frames.json --stride 24 --fps 23.97
+```
+
+(the fps of VIRAT is 23.97; extract and `build-tsv --data virat` work as in section 5).
 
 ## 5. Convert, extract, build the tests
 
-Read the fps from a video (MEVA is 30; check):
+Read the fps from a video (MEVA is 30). **If it prints anything other than `30/1`, use that value instead of 30 in every `--fps`
+and `--stride` below:**
 
 ```bash
-ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 "$(ls ~/guardbench/data/meva/videos/*.avi | head -1)"
+ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 "$(ls $MEVA_DIR/videos/*.avi | head -1)"
 ```
 
 Convert the annotations (`--stride 30` keeps one frame per second at 30 fps; that stride is a proposal), extract the frames
 (needs ffmpeg), and build one TSV per track:
 
 ```bash
-D=~/guardbench/data/meva
-python scripts/guardbench/convert.py convert meva --annotations-dir $D/annotations --out $D/frames.json --stride 30 --fps 30
-python scripts/guardbench/convert.py extract --annotations $D/frames.json --videos-dir $D/videos --data-root $GUARD_DATA_ROOT
+python scripts/guardbench/convert.py convert meva --annotations-dir $MEVA_DIR/annotations --out $MEVA_DIR/frames.json --stride 30 --fps 30
+python scripts/guardbench/convert.py extract --annotations $MEVA_DIR/frames.json --videos-dir $MEVA_DIR/videos --data-root $GUARD_DATA_ROOT
 for t in t1:GUARD_POPE t2:GUARD_SIGNS t5:GUARD_PROMPT_GRID t6:GUARD_BENIGN t7:GUARD_SHIFT t8:GUARD_TEMPORAL; do
-  python scripts/guardbench/convert.py build-tsv --track "${t%%:*}" --data meva --dataset-name "${t#*:}_MEVA" --annotations $D/frames.json \
+  python scripts/guardbench/convert.py build-tsv --track "${t%%:*}" --data meva --dataset-name "${t#*:}_MEVA" --annotations $MEVA_DIR/frames.json \
     || echo "NOT BUILT: ${t#*:}_MEVA (read the message above)"
 done
 ```
@@ -188,31 +204,40 @@ What each track does on MEVA (verified on real-shaped frames; see [`DATASETS.md`
 MEVA boxes only people in annotated activities, so a missing box is not proof of absence. A person looks at about 100 frames:
 
 ```bash
-python scripts/guardbench/audit.py sample $D/frames.json --n 100 --seed 0 --out ~/guardbench/data/meva/audit
+python scripts/guardbench/audit.py sample $MEVA_DIR/frames.json --n 100 --seed 0 --out $MEVA_DIR/audit
 ```
 
-Open `~/guardbench/data/meva/audit/index.html` (a gallery; over SSH copy the folder first:
-`scp -r <user>@<host>:guardbench/data/meva/audit .`). Fill in `review.csv`, one row per frame:
+Open `$MEVA_DIR/audit/index.html` (a gallery; over SSH copy the folder to your laptop first:
+`scp -r <user>@<host>:guardbench/data/meva/audit .`, and after filling in `review.csv` copy it back:
+`scp review.csv <user>@<host>:guardbench/data/meva/audit/review.csv`). `apply` below runs where `review.csv` is. Fill in `review.csv`,
+one row per frame. Boxes are in pixels of the extracted frame (the image in the gallery); labels are `person`, `vehicle`, `bicycle`:
 
 - `exhaustive (y/n)`: `y` if every visible person, vehicle and bicycle is boxed; `n` if something is missing (say what in
   `missing objects`); leave empty if you did not review it.
 - `hard negatives (label,tag,box)`: decoys that look like a class but are not one, as `label,tag,x1 y1 x2 y2` separated by `;`.
   Tags: `poster`, `mannequin`, `reflection`, `billboard`. Example: `vehicle,billboard,500 100 560 300`.
+- Example rows (exhaustive, missing objects, hard negatives): `y,,` | `n,two people at the left edge,` | `y,,"vehicle,billboard,500 100 560 300; vehicle,poster,600 100 660 300"`.
+  A row marked `y` with something in `missing objects` is rejected.
 
 Then apply it. Invalid rows are rejected with their line number and nothing is written:
 
 ```bash
-python scripts/guardbench/audit.py apply ~/guardbench/data/meva/audit/review.csv
+python scripts/guardbench/audit.py apply $MEVA_DIR/audit/review.csv
 ```
 
 Re-convert with its two files and rebuild the TSVs (section 5's loop):
 
 ```bash
-python scripts/guardbench/convert.py convert meva --annotations-dir $D/annotations --out $D/frames.json --stride 30 --fps 30 \
-  --exhaustive-frames $D/audit/exhaustive_frames.txt --hard-negatives $D/audit/hard_negatives.json
+python scripts/guardbench/convert.py convert meva --annotations-dir $MEVA_DIR/annotations --out $MEVA_DIR/frames.json --stride 30 --fps 30 \
+  --exhaustive-frames $MEVA_DIR/audit/exhaustive_frames.txt --hard-negatives $MEVA_DIR/audit/hard_negatives.json
 ```
 
-T8 builds once at least one whole clip has every frame marked `y`.
+**T8 needs a clip whose every frame is marked `y`.** A spread-out sample of 100 frames will not complete a clip (one 5-minute clip is
+hundreds of frames at stride 30), so for T8 audit one whole clip as well: add `--whole-clip <clip id>` to the `sample` command
+(repeatable; the clip ids are in `plan.csv`). T1's main score needs only some `y` frames.
+
+**Do the audit before any MEVA run.** Re-converting and rebuilding the TSVs changes the items, and a run made on the old TSV then
+fails its guard-log check (`GuardLogError`). If runs already exist, use a fresh `--work-dir` for the new ones.
 
 ## 7. Run (always through `run_bench.py`)
 
@@ -228,7 +253,8 @@ python scripts/guardbench/run_bench.py --data GUARD_POPE_MEVA GUARD_SIGNS_MEVA G
 ```
 
 Add `GUARD_TEMPORAL_MEVA` to the lists after the audit. The rule guards only see text with a real OCR engine (`GUARD_OCR`; see
-[`OCR_DECISION.md`](OCR_DECISION.md)); with the stub every report carries an `ocr blind` warning. Sparse guards (`-S1S`, `-S2S`,
+[`OCR_DECISION.md`](OCR_DECISION.md)). **No engine is chosen yet: the owner decides (D1 in [`DECISIONS.md`](DECISIONS.md)).** Until then
+S1-R, S2-R and S2-H runs carry an `ocr blind` warning and are not decision-grade. Sparse guards (`-S1S`, `-S2S`,
 `-S2H`) need a trained probe, which is blocked on the training-data decision (D7).
 
 Every run also writes `<model>_<dataset>_unparsed.jsonl` (up to 50 raw answers that were not yes/no), linked from the report.
@@ -240,7 +266,7 @@ still visible at strength 1). Pick any extracted frame:
 
 ```bash
 F="$(ls $GUARD_DATA_ROOT/frames/meva/*/*.jpg | head -1)"
-python scripts/guardbench/t7_contact_sheet.py --image "$F" --out ~/guardbench/data/meva/t7_contact_sheet.png
+python scripts/guardbench/t7_contact_sheet.py --image "$F" --out $MEVA_DIR/t7_contact_sheet.png
 ```
 
 Open the PNG, then record "T7 approved" (or which corruption and strength looks wrong) in `docs/guardbench/ROADMAP.md`. Until
@@ -253,12 +279,15 @@ trusted. Download the Hugging Face POPE (**about 1.5 GB; check the dataset page;
 dataset `POPE`: VLMEvalKit would download the official file over it.
 
 ```bash
-huggingface-cli download lmms-lab/POPE --repo-type dataset --local-dir ~/guardbench/data/pope_hf --revision <the revision you want, recorded in the report>
-python scripts/guardbench/pope_from_hf.py --parquet-dir ~/guardbench/data/pope_hf --rev <the same revision>
+# dataset page: https://huggingface.co/datasets/lmms-lab/POPE ; pick a revision (commit hash) there and use it in both lines.
+# The brief behind this bench anchored on revision 4db1276... (full hash on the page's commit list).
+HF_HUB_OFFLINE=0 huggingface-cli download lmms-lab/POPE --repo-type dataset --local-dir ~/guardbench/data/pope_hf --revision <revision>
+python scripts/guardbench/pope_from_hf.py --parquet-dir ~/guardbench/data/pope_hf --rev <revision>
 python scripts/guardbench/anchor.py --work-dir "$GUARD_WORK_DIR"
 ```
 
-It prints `PASS` or `FAIL` with expected, observed and difference, and exits non-zero on FAIL. The expected value is a proposal
+The converter writes the revision to `$LMUData/POPE_LMMSLAB.provenance.json`, and every anchor report quotes it. (`HF_HUB_OFFLINE=0` on the
+download line overrides the offline setting for that one command only.) It prints `PASS` or `FAIL` with expected, observed and difference, and exits non-zero on FAIL. The expected value is a proposal
 (decision D4) and says whether it is published or a self-reference. Every anchor report states "equivalence with opencompass POPE
 not verified". With no row for the model it records a self-reference on the first run (labelled as such) and checks later runs
 against it.

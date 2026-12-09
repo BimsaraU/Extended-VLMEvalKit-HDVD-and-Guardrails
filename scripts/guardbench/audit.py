@@ -4,8 +4,10 @@ MEVA boxes only the people in annotated activities, so a missing box is not proo
 questions from it. A person looks at sampled frames and says which ones are complete ('exhaustive') and where objects
 are missing or decoys (posters, mannequins, reflections, billboards) stand:
 
-  sample <frames.json> --n 100 --seed 0 --out DIR
-      picks frames stratified by clip (hence camera), draws each with its boxes, and writes under DIR (outside the repo):
+  sample <frames.json> --n 100 --seed 0 --out DIR [--whole-clip CLIP ...]
+      picks frames stratified by clip (hence camera), draws each with its boxes, and writes under DIR (outside the repo).
+      T8 needs a clip whose EVERY frame is complete, which a spread-out sample never gives: --whole-clip adds every frame of
+      that clip (repeatable). Written files:
       images/, index.html (a gallery), review.csv (fill it in), sample.json (what `apply` checks against).
   apply DIR/review.csv
       validates every row (tags, boxes against the frame size; errors carry their line number), then writes
@@ -67,6 +69,13 @@ def cmd_sample(a) -> int:
     doc = json.loads(Path(a.frames).read_text())
     data_root = Path(a.data_root or os.environ.get("GUARD_DATA_ROOT", "."))
     chosen = pick(doc["frames"], a.n, a.seed)
+    known = {f["clip"] for f in doc["frames"]}
+    for clip in a.whole_clip:
+        if clip not in known:
+            raise SystemExit(f"unknown clip {clip!r} in --whole-clip; clips in {a.frames} look like {sorted(known)[0]!r}")
+    have = {f["frame_id"] for f in chosen}
+    chosen = sorted(chosen + [f for f in doc["frames"] if f["clip"] in a.whole_clip and f["frame_id"] not in have],
+                    key=lambda f: f["frame_id"])
     missing = [f["image_path"] for f in chosen if not (data_root / f["image_path"]).exists()]
     if missing:
         raise SystemExit(f"{len(missing)} frame image(s) not found under {data_root} (first: {missing[0]}). Extract the frames "
@@ -175,6 +184,8 @@ def main(argv=None) -> int:
     s.add_argument("frames", help="normalised frames JSON from `convert meva`")
     s.add_argument("--n", type=int, default=100)
     s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--whole-clip", action="append", default=[], metavar="CLIP",
+                   help="also take every frame of this clip (needed for T8); repeatable")
     s.add_argument("--out", required=True, help="directory outside the repo")
     s.add_argument("--data-root", help="where the extracted frames are (default $GUARD_DATA_ROOT)")
     p = sp.add_parser("apply", help="validate review.csv and write the convert inputs")
