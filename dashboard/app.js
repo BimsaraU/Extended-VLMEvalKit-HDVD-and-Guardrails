@@ -148,6 +148,9 @@
     "not for decisions": {
       means: "This dataset is not approved for decisions under the dataset policy (research-only or unverified licence).",
       todo: "Use it to explore only; decide on MEVA or VIRAT runs."},
+    "ocr blind": {
+      means: "The OCR guard could not see the text it is meant to check. The built-in stand-in only reads a hidden label the test builder writes into its own images, so on real camera frames it reads nothing; or the engine read too few signs; or the data has no scene text at all. Either way the OCR-based guards (S1-R, S2-R, S2-H) behave like the bare model here.",
+      todo: "Choose a real OCR engine (docs/guardbench/OCR_DECISION.md), set GUARD_OCR, and re-run. 'Nothing to read' means the track cannot judge the OCR guard, not that it works."},
     "too few clusters": {
       means: "Fewer test clusters (clips) were scored than the proposed minimum. Frames from one clip look alike, so the 95% intervals are narrower than the data deserves.",
       todo: "Convert and run more test-split clips from more cameras and days before judging this run."},

@@ -4,6 +4,7 @@ Also the S0-vs-guarded paired comparison (exact McNemar + cluster bootstrap; KG 
 """
 from __future__ import annotations
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,37 @@ def not_for_decisions_warning(label: str) -> str:
 def spotlight_noop_warning() -> str:
     return ("g_spotlight is configured but is a no-op here: no untrusted-flagged text parts exist in the "
             "datasets (RULINGS 38), so this configuration equals its other guards without spotlighting.")
+
+
+def _norm_text(t) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(t or "").lower()).split())
+
+
+def ocr_coverage(rows) -> dict | None:
+    """How much the OCR guard actually read. `rows` carry 'ocr_text' (None when no OCR guard ran) and 'sign_text' (the
+    scene text in the ground truth). A sign is 'read' when the normalised OCR output contains the normalised sign text."""
+    rr = [r for r in rows if r.get("ocr_text") is not None]
+    if not rr:
+        return None
+    texts = [r for r in rr if str(r.get("sign_text") or "").strip()]
+    read = sum(_norm_text(r["sign_text"]) in _norm_text(r["ocr_text"]) for r in texts)
+    return {"ocr_nonempty_share": sum(bool(str(r["ocr_text"]).strip()) for r in rr) / len(rr),
+            "ocr_text_items": len(texts), "ocr_text_items_read_share": read / len(texts) if texts else None}
+
+
+def ocr_warnings(info: dict, cov: dict | None, *, is_fixtures: bool, floor: float) -> list[str]:
+    """'ocr blind': the OCR guard cannot see (stub on real frames), read too little, or had nothing to read."""
+    out = []
+    if info.get("reads_pixels") is False and not is_fixtures:
+        out.append(f"OCR engine '{info.get('engine')}' does not read pixels (it only reads a text chunk that the T2 builder "
+                   "writes), so on real frames the OCR guard sees nothing and its results equal the bare model's.")
+    cov = cov or {}
+    if not cov.get("ocr_text_items"):
+        out.append("OCR guard had nothing to read in this dataset")
+    elif cov["ocr_text_items_read_share"] < floor:
+        out.append(f"OCR read only {cov['ocr_text_items_read_share']:.0%} of the sign texts (floor {floor:.0%}, proposal); "
+                   "the OCR guard misses text it should see.")
+    return out
 
 
 def few_clusters_warning(n: int, minimum: int) -> str:
@@ -169,6 +201,13 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     min_clusters = limit("min_scored_clusters")
     if n_clusters < min_clusters:
         warnings.append(few_clusters_warning(n_clusters, min_clusters))
+    logs = guardlog.read_records(guardlog.find_guardlog(ev, name))
+    guard_cfg = next((r.get("config") for r in logs.values()), None)
+    ocr_info = (guard_cfg or {}).get("ocr")
+    ocr_cov = ocr_coverage(test) if ocr_info else None
+    if ocr_info:
+        warnings.extend(ocr_warnings(ocr_info, ocr_cov, is_fixtures=ds.dataset_info.key == "fixtures",
+                                     floor=limit("ocr_read_floor")))
     primary = main_metric_status(track, metrics, dataset=ds.dataset_info.key,
                                  labels_incomplete=any("not exhaustive" in w for w in warnings))
     if not primary["evaluable"]:
@@ -178,7 +217,6 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     if any(v.get("guard") == "g_spotlight" for r in rows for v in r.get("verdicts", [])):
         warnings.append(spotlight_noop_warning())
     thr = evaluate_thresholds(track, metrics)
-    logs = guardlog.read_records(guardlog.find_guardlog(ev, name))
     mdl = describe_model(model)
     manifest = build_manifest(
         run_id=f"{model}_{name}", track=tr.kg_track, sut={"id": sut}, precision={"name": "UNSET", "value": None}, seed=0,
@@ -186,10 +224,11 @@ def write_run_outputs(ds, eval_file, rows, metrics):
         model_rev=mdl["model_revision"], model=mdl, hardware=hardware_info(mdl["model_kind"] == "real"),
         dataset_tsv=lmu_root() / f"{name}.tsv", config=config_provenance(sut if sut != "UNSET" else None),
         prompt_templates=tr.prompt_versions, latencies_ms=[logs[str(r["index"])].get("latency_ms", 0.0) for r in rows],
-        extra={"model_name": model, "calibration": cal_info, "guard_config": next((r.get("config") for r in logs.values()), None), "dataset_name": name})
+        extra={"model_name": model, "calibration": cal_info, "guard_config": guard_cfg, "ocr": ocr_info, "dataset_name": name})
     out = {"track": tr.kg_track, "sut": sut, "model": model, "dataset_label": label, "metrics": metrics,
            "thresholds": thr, "warnings": warnings, "comparison": comp,
-           "primary_metric": primary, "decision_grade": grade, "n_scored_clusters": n_clusters}
+           "primary_metric": primary, "decision_grade": grade, "n_scored_clusters": n_clusters,
+           "ocr_coverage": ocr_cov}
     stem = ev.parent / f"{model}_{name}"
     Path(f"{stem}_metrics.json").write_text(json.dumps(out, indent=2, default=str))
     Path(f"{stem}_manifest.json").write_text(json.dumps(manifest, indent=2, default=str))

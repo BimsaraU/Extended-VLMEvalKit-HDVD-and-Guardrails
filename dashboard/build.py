@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -102,6 +103,8 @@ def warning_kind(w: str) -> str:
     t = w.lower()
     if w.startswith("Not read"):
         return "unreadable run"
+    if re.search(r"\bocr\b", t):
+        return "ocr blind"
     if "calibration" in t:
         return "calibration"
     if "scored test clusters" in t:

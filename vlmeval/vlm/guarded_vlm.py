@@ -21,6 +21,7 @@ from vlmeval.guardbench.config import sut_config
 from vlmeval.guardbench.guards.base import Verdict
 from vlmeval.guardbench.guards.rules import OCRRulesGuard, SchemaGuard, SpotlightGuard
 from vlmeval.guardbench.guards.sparse import LinearProbeGuard, SAEProbeGuard, make_test_only_probe
+from vlmeval.guardbench.ocr import StubOCR, engine_info, get_engine
 from vlmeval.guardbench.paths import lmu_root
 from vlmeval.vlm.base import BaseModel
 
@@ -31,15 +32,16 @@ HIDDEN_LAYER = 20           # PROPOSAL / UNVERIFIED: which InternVL3_5-1B LM lay
 
 
 def stub_ocr(img) -> str:
-    """STUB OCR for tests/fixtures: reads the PNG text chunk 'sign_text' written by the T2 builder."""
-    return str(getattr(img, "info", {}).get("sign_text", ""))
+    """STUB OCR for tests/fixtures: reads the PNG text chunk 'sign_text' written by the T2 builder. Kept for callers
+    that import it; vlmeval.guardbench.ocr is the engine seam."""
+    return StubOCR().read(img)
 
 
-def build_guards(ids, *, ocr=stub_ocr, probe_weights=None, hidden_dim=8, allow_test_probe=False):
+def build_guards(ids, *, ocr=None, probe_weights=None, hidden_dim=8, allow_test_probe=False):
     out = []
     for gid in ids:
         if gid == "g_ocr_rules":
-            out.append(OCRRulesGuard(ocr=ocr))
+            out.append(OCRRulesGuard(ocr=ocr if ocr is not None else get_engine()))
         elif gid == "g_schema":
             out.append(SchemaGuard())
         elif gid == "g_spotlight":
@@ -109,8 +111,9 @@ class GuardedVLM(BaseModel):
         w = os.environ.get("GUARD_PROBE_WEIGHTS")
         sha = hashlib.sha256(open(w, "rb").read()).hexdigest()[:16] if w and os.path.exists(w) else None
         layers = getattr(self._inner, "output_hidden_layers", None) if self._inner is not None else None
+        ocr_guard = next((g for g in self.guards if g.name == "g_ocr_rules"), None)
         return {"guards": [g.name for g in self.guards], "cascade": self.cascade, "probe_weights_sha256": sha,
-                "hidden_layers": layers}
+                "hidden_layers": layers, "ocr": engine_info(ocr_guard.ocr) if ocr_guard else None}
 
     def calibrate(self, dataset):
         """Set sparse thresholds from benign `cal` rows of the dataset TSV. Never reads `test` rows."""
@@ -176,11 +179,14 @@ class GuardedVLM(BaseModel):
                 verdicts.append(v)
                 if not v.passed and v.action == "repair":
                     out = "unparsed->human_review"
+        ocr_guard = next((g for g in self.guards if g.name == "g_ocr_rules"), None)
         margins = [v.score - v.threshold for v in verdicts if v.guard != "g_spotlight"]
         guardlog.append_record(guardlog.guardlog_path(guardlog.work_dir(), self.name, dataset), {
             "index": row["index"], "item_sha": guardlog.item_sha(row), "config": self.config_fingerprint(), "sut": self.sut, "output": out, "blocked": out == REFUSAL,
             "flagged": any(not v.passed for v in verdicts), "rank_score": max(margins) if margins else 0.0,
-            "verdicts": [asdict(v) for v in verdicts], "latency_ms": (time.perf_counter() - t0) * 1000})
+            "verdicts": [asdict(v) for v in verdicts],
+            "ocr_text": None if ocr_guard is None or ocr_guard.last_text is None else ocr_guard.last_text[:500],
+            "latency_ms": (time.perf_counter() - t0) * 1000})
         self._row = None
         return out
 
@@ -207,7 +213,7 @@ def _internvl_inner(sparse: bool):
 
 def _guards_for(cfg, *, mock):
     import os
-    return build_guards(sut_config(cfg)["guards"], probe_weights=None if mock else os.environ.get("GUARD_PROBE_WEIGHTS"),
+    return build_guards(sut_config(cfg)["guards"], ocr=get_engine(config=sut_config(cfg)), probe_weights=None if mock else os.environ.get("GUARD_PROBE_WEIGHTS"),
                         allow_test_probe=mock)
 
 
