@@ -1,4 +1,5 @@
 """S4: the environment doctor. Each check is tested by mocking the failure and asserting the fix text it prints."""
+import hashlib
 import importlib.util
 import json
 import sys
@@ -163,3 +164,41 @@ def test_main_exit_code_and_json(tmp_path, capsys):
     rc = doctor.main(["--json"], ctx=FakeCtx(env={}))
     out = json.loads(capsys.readouterr().out)
     assert rc == 1 and out["ok"] is False and any(not c["ok"] and c["fix"] for c in out["checks"])
+
+
+# ---- the optional variables added by S1, S7, S9, S13 ----
+def test_optional_files_must_exist_when_set(tmp_path):
+    res = doctor.check_optional(FakeCtx(env={}))
+    assert all(r.ok for r in res)                                      # all optional: nothing set, nothing to check
+    for var in ("GUARD_THRESHOLDS", "GUARD_LIMITS", "GUARD_VIRAT_AGREEMENT"):
+        r = one(doctor.check_optional(FakeCtx(env={var: str(tmp_path / "nope")})), var)
+        assert not r.ok and "is not a file" in r.detail and var in r.fix
+
+
+def test_hidden_layer_must_be_an_integer():
+    assert one(doctor.check_optional(FakeCtx(env={"GUARD_HIDDEN_LAYER": "20"})), "GUARD_HIDDEN_LAYER").ok
+    r = one(doctor.check_optional(FakeCtx(env={"GUARD_HIDDEN_LAYER": "twenty"})), "GUARD_HIDDEN_LAYER")
+    assert not r.ok and "integer" in r.detail and "export GUARD_HIDDEN_LAYER=20" in r.fix
+
+
+def test_ocr_engine_must_be_known_and_installed():
+    assert one(doctor.check_optional(FakeCtx(env={"GUARD_OCR": "stub"})), "GUARD_OCR").level == "warn"      # stub cannot read pixels
+    r = one(doctor.check_optional(FakeCtx(env={"GUARD_OCR": "nope"})), "GUARD_OCR")
+    assert not r.ok and "unknown" in r.detail and "tesseract" in r.detail
+    r = one(doctor.check_optional(FakeCtx(env={"GUARD_OCR": "tesseract"}, tools=())), "GUARD_OCR")
+    assert not r.ok and "pip install pytesseract" in r.fix and "sudo apt install tesseract-ocr" in r.fix
+
+
+def test_probe_weights_need_a_valid_manifest(tmp_path):
+    w = tmp_path / "probe.npz"
+    w.write_bytes(b"weights")
+    r = one(doctor.check_optional(FakeCtx(env={"GUARD_PROBE_WEIGHTS": str(w)})), "GUARD_PROBE_WEIGHTS")
+    assert not r.ok and "probe_manifest.json" in r.detail and "train_probe.py" in r.fix
+    sha = hashlib.sha256(b"weights").hexdigest()
+    (tmp_path / "probe_manifest.json").write_text(json.dumps({"weights_sha256": sha, "synthetic": True, "model_hash": "mock"}))
+    r = one(doctor.check_optional(FakeCtx(env={"GUARD_PROBE_WEIGHTS": str(w)})), "GUARD_PROBE_WEIGHTS")
+    assert not r.ok and "synthetic" in r.detail
+    (tmp_path / "probe_manifest.json").write_text(json.dumps({"weights_sha256": "0" * 64, "synthetic": False, "model_hash": "x"}))
+    assert "sha256" in one(doctor.check_optional(FakeCtx(env={"GUARD_PROBE_WEIGHTS": str(w)})), "GUARD_PROBE_WEIGHTS").detail
+    (tmp_path / "probe_manifest.json").write_text(json.dumps({"weights_sha256": sha, "synthetic": False, "model_hash": "x"}))
+    assert one(doctor.check_optional(FakeCtx(env={"GUARD_PROBE_WEIGHTS": str(w)})), "GUARD_PROBE_WEIGHTS").ok

@@ -9,6 +9,7 @@ Exit code 0 only when nothing failed (warnings do not fail).
 """
 from __future__ import annotations
 import argparse
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -250,6 +251,65 @@ def check_dirs(ctx):
     return out
 
 
+def check_optional(ctx):
+    """The optional variables: each is only checked when set (a set-but-wrong value is a failure)."""
+    out = []
+    for var in ("GUARD_THRESHOLDS", "GUARD_LIMITS", "GUARD_VIRAT_AGREEMENT"):
+        p = ctx.env.get(var)
+        if not p:
+            out.append(OK(var, "not set (built-in default)" if var != "GUARD_VIRAT_AGREEMENT" else "not set (VIRAT data is refused)"))
+        elif not Path(p).expanduser().is_file():
+            out.append(FAIL(var, f"{p} is not a file", f"export {var}=<path of an existing file>   # or: unset {var}"))
+        else:
+            out.append(OK(var, p))
+    layer = ctx.env.get("GUARD_HIDDEN_LAYER")
+    if layer:
+        try:
+            int(layer)
+            out.append(OK("GUARD_HIDDEN_LAYER", layer))
+        except ValueError:
+            out.append(FAIL("GUARD_HIDDEN_LAYER", f"{layer!r} is not an integer layer index", "export GUARD_HIDDEN_LAYER=20"))
+    ocr = ctx.env.get("GUARD_OCR")
+    if ocr:
+        engines = {"stub": None, "tesseract": ("pytesseract", "tesseract"), "paddleocr": ("paddleocr", None)}
+        if ocr not in engines:
+            out.append(FAIL("GUARD_OCR", f"unknown engine {ocr!r}; available: {', '.join(sorted(engines))}", "export GUARD_OCR=tesseract"))
+        elif ocr == "stub":
+            out.append(WARN("GUARD_OCR", "stub reads a PNG text chunk, not pixels: OCR guards report 'ocr blind' on real frames",
+                            "pick a real engine (docs/guardbench/OCR_DECISION.md), then: export GUARD_OCR=<engine>"))
+        else:
+            mod, binary = engines[ocr]
+            missing = []
+            if ctx.version(mod) is None:
+                missing.append(f"pip install {mod}" + (" paddlepaddle" if ocr == "paddleocr" else ""))
+            if binary and not ctx.which(binary):
+                missing.append("sudo apt install tesseract-ocr")
+            out.append(FAIL("GUARD_OCR", f"{ocr} is not installed", "; ".join(missing)) if missing else OK("GUARD_OCR", ocr))
+    w = ctx.env.get("GUARD_PROBE_WEIGHTS")
+    if w:
+        out.append(_check_probe(ctx, Path(w).expanduser()))
+    return out
+
+
+def _check_probe(ctx, w: Path):
+    name = "GUARD_PROBE_WEIGHTS"
+    fix = "train the probe with scripts/guardbench/train_probe.py and point GUARD_PROBE_WEIGHTS at its probe.npz"
+    if not w.is_file():
+        return FAIL(name, f"{w} is not a file", fix)
+    mf = w.with_name("probe_manifest.json")
+    if not mf.is_file():
+        return FAIL(name, f"no probe_manifest.json next to {w}: the guards refuse weights of unknown origin", fix)
+    try:
+        m = json.loads(mf.read_text())
+    except ValueError:
+        return FAIL(name, f"{mf} is not valid JSON", fix)
+    if hashlib.sha256(w.read_bytes()).hexdigest() != m.get("weights_sha256"):
+        return FAIL(name, f"{w} does not match the weights_sha256 in its manifest (changed after training)", fix)
+    if m.get("synthetic"):
+        return FAIL(name, "the probe was trained on synthetic data (pipeline test only); the guards refuse it for real runs", fix)
+    return OK(name, f"{w} (model_hash {m.get('model_hash')}; checked against the running model when the guard loads)")
+
+
 def _limit(name):
     import yaml
     p = Path(os.environ.get("GUARD_LIMITS") or LIMITS)
@@ -266,6 +326,7 @@ def run_checks(ctx, allow_cpu=False):
     results += check_gpu(ctx, _limit("min_free_gpu_gb"), allow_cpu)
     results += check_ffmpeg(ctx)
     results += check_dirs(ctx)
+    results += check_optional(ctx)
     return results
 
 

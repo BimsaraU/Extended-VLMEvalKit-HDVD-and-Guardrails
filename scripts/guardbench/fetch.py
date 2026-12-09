@@ -207,7 +207,7 @@ def cmd_get(a) -> int:
         print(f"FROM:   {r['url']}")
     print(f"FROM:   {a.annotations_repo} (sparse partial clone)" + (f"  ...and {len(rows) - 5} more video URLs" if len(rows) > 5 else ""))
     print(f"SIZE:   {total:,} bytes of video" + (f" (+{unknown} clip(s) of unknown size)" if unknown else ""))
-    print(f"LICENCE: {label}. Dataset terms: see https://mevadata.org (not verified by this tool)")
+    print(f"LICENCE: {label}. Dataset licence: CC BY 4.0 per docs/guardbench/DATASETS.md (https://mevadata.org)")
     print(f"TO:     {dest}")
     if not a.yes:
         print("Nothing was downloaded. Re-run with --yes to download.")
@@ -227,7 +227,7 @@ def cmd_get(a) -> int:
         files.append((p, r["url"]))
     _fetch_annotations(a.annotations_repo, [r["clip"] for r in rows], dest)
     lines = ["# PROVENANCE", "", f"- Fetched: {datetime.date.today().isoformat()} by scripts/guardbench/fetch.py",
-             f"- Dataset: MEVA ({label})", "- Dataset terms: https://mevadata.org (not verified by the fetch tool)",
+             f"- Dataset: MEVA ({label})", "- Dataset licence: CC BY 4.0 per docs/guardbench/DATASETS.md; terms at https://mevadata.org",
              f"- Annotations: {a.annotations_repo} (sparse partial clone, only this plan's *.geom.yml / *.types.yml)", "",
              "| Clip | Source | Bytes | SHA-256 |", "|---|---|---|---|"]
     lines += [f"| {p.stem.removesuffix('.r13')} | {u} | {p.stat().st_size:,} | {_sha256(p)} |" for p, u in files]
