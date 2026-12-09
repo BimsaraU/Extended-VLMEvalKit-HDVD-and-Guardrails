@@ -9,6 +9,9 @@ edited is listed in [`GUARDBENCH_CHANGES.md`](../../GUARDBENCH_CHANGES.md).
 
 > Licence: Apache-2.0. Credits and third-party licences: [`CREDITS.md`](CREDITS.md).
 
+> **New here? Start with the [operator guide](OPERATOR_GUIDE.md):** environment, data, label audit, runs, anchor, dashboard,
+> how to read results, and troubleshooting, by copy-paste only. Owner decisions: [`DECISIONS.md`](DECISIONS.md).
+
 > **No results yet.** Nothing has been run on real data or real weights. Every threshold is `status: proposal`; reports say
 > "meets / misses the proposed threshold (cautious CI bound)". Fixture runs only test the harness.
 

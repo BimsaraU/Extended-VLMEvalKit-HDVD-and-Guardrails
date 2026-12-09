@@ -10,7 +10,10 @@ A one-page view of every guardrail benchmark run in a VLMEvalKit work dir. It re
 dashboard/run.sh                 # serve ./outputs at http://127.0.0.1:8765 and open a browser
 dashboard/run.sh path/to/workdir # any other work dir (the same one you pass to run.py --work-dir)
 dashboard/run.sh --demo          # first run every track x configuration on synthetic fixtures with GuardMock
+dashboard/run.sh --demo DIR      # ... into DIR (default: $GUARD_WORK_DIR/dashboard-demo, else ./outputs/dashboard-demo)
 ```
+
+The whole path from nothing to real runs is in [`docs/guardbench/OPERATOR_GUIDE.md`](../docs/guardbench/OPERATOR_GUIDE.md).
 
 Options: `PORT=9000`, `NO_OPEN=1`, `DEMO_CONFIGS="S0 S1R S1S S2R S2S S2H"`. `--demo` runs benchmarks, so it needs the fork's
 environment. `run.sh` finds it automatically (active venv or conda env, or a `.venv*` folder next to the repo); otherwise set
@@ -42,7 +45,11 @@ Three layers. The browser's back and forward buttons move between them.
      clip-level bootstrap interval, and the exact McNemar p-value.
    - A breakdown, the trend across runs, and the run list.
 
-Explanations are in hover tips. Runs on fixtures or the mock model are marked *synthetic* and are not for decisions.
+Explanations are in hover tips. Runs on fixtures or the mock model are marked *synthetic* and are not for decisions. Each tile and
+configuration page says whether the **real or a mock model** ran (the filter in the header narrows to one), says in words why a
+main score is **not evaluable**, and says when an approved dataset's run is **not decision-grade** (too few scored clusters, or
+the main score missing). Warnings are sorted into note kinds by `build.py` (`warning_kind`); a note chip opens what it means and
+what to do. The run finder follows symlinked directories (each real directory once) and skips symlinked files.
 All limits come from `vlmeval/guardbench/configs/thresholds.yaml` and are proposals.
 
 ## Files
