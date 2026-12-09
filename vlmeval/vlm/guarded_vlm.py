@@ -215,6 +215,21 @@ def _sut_guards(cfg, mock):
     return lambda: _guards_for(cfg, mock=mock)
 
 
+class _RaisingInner:
+    """TEST ONLY: a model that always fails, to prove that scripts/guardbench/run_bench.py fails loudly."""
+    INTERLEAVE = True
+    is_api = False
+
+    def use_custom_prompt(self, dataset):
+        return False
+
+    def set_dump_image(self, f):
+        pass
+
+    def generate(self, message, dataset=None):
+        raise RuntimeError("deliberate test failure")
+
+
 GUARD_MODELS = {}
 for _prefix, _kind in (("InternVL3_5-1B", "internvl"), ("GuardMock", "mock")):
     for _c in CONFIGS:
@@ -223,3 +238,4 @@ for _prefix, _kind in (("InternVL3_5-1B", "internvl"), ("GuardMock", "mock")):
         GUARD_MODELS[_n] = partial(
             GuardedVLM, inner=_mock_inner if _kind == "mock" else partial(_internvl_inner, _sparse),
             name=_n, sut=_sut["id"], guards=_sut_guards(_c.lower(), _kind == "mock"), cascade=bool(_sut.get("cascade")))
+GUARD_MODELS["GuardMock-RAISE"] = partial(GuardedVLM, inner=lambda: _RaisingInner(), name="GuardMock-RAISE", sut="S0", guards=[])
