@@ -49,8 +49,12 @@ def main(argv=None):
         n = extract.extract_doc({"meta": meta, "frames": frames}, videos_dir=a.videos_dir, data_root=a.data_root)
         print(f"extracted {n} frames under {a.data_root}")
         return 0
+    from vlmeval.guardbench.data.diagnose import TrackDataError
     from vlmeval.guardbench.data.tsv import build_tsv
-    out = build_tsv(a.track, a.data, a.dataset_name, seed=a.seed, annotations=a.annotations)
+    try:
+        out = build_tsv(a.track, a.data, a.dataset_name, seed=a.seed, annotations=a.annotations)
+    except TrackDataError as e:
+        raise SystemExit(f"build-tsv failed for {a.dataset_name}: {e}")
     print(f"wrote {out}")
     return 0
 
