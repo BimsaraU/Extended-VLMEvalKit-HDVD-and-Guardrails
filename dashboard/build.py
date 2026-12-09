@@ -8,13 +8,14 @@ Standard library + PyYAML only: it never imports `vlmeval`, so it builds in well
 from __future__ import annotations
 import argparse
 import json
+import os
 from pathlib import Path
 
 import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-THRESHOLDS = REPO / "vlmeval" / "guardbench" / "configs" / "thresholds.yaml"
+THRESHOLDS = Path(os.environ.get("GUARD_THRESHOLDS") or REPO / "vlmeval" / "guardbench" / "configs" / "thresholds.yaml")
 
 
 def card(label, path, better, **extra):

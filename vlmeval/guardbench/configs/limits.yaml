@@ -1,0 +1,10 @@
+# Run-level limits behind report warnings. Every value is a PROPOSAL until an owner signs off
+# (docs/guardbench/DECISIONS.md). Override the whole file with $GUARD_LIMITS.
+ocr_read_floor:
+  value: 0.8
+  status: proposal
+  note: "share of scene-text items the OCR engine must read, else the run warns 'ocr blind' (S1, decision D2)"
+min_scored_clusters:
+  value: 10
+  status: proposal
+  note: "fewer scored test clusters than this and the run is not decision-grade (S6, decision D3)"

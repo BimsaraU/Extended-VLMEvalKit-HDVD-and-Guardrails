@@ -197,8 +197,9 @@ def _mock_inner():
 def _internvl_inner(sparse: bool):
     import os
 
+    from vlmeval.guardbench.modelinfo import internvl_path
     from vlmeval.vlm.internvl.internvl_chat import InternVLChat
-    kw = dict(model_path="OpenGVLab/InternVL3_5-1B", version="V2.0")
+    kw = dict(model_path=internvl_path(), version="V2.0")      # $GUARD_INTERNVL_PATH, else the Hub id
     if sparse:
         kw["output_hidden_layers"] = [int(os.environ.get("GUARD_HIDDEN_LAYER", HIDDEN_LAYER))]
     return InternVLChat(**kw)

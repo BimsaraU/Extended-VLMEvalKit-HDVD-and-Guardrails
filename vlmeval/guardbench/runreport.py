@@ -9,8 +9,10 @@ from pathlib import Path
 import numpy as np
 
 from vlmeval.guardbench import guardlog
+from vlmeval.guardbench.config import config_provenance
 from vlmeval.guardbench.licence import label_for
 from vlmeval.guardbench.manifest import build_manifest
+from vlmeval.guardbench.modelinfo import describe_model, hardware_info
 from vlmeval.guardbench.report import evaluate_thresholds, render_report
 from vlmeval.guardbench.stats.bootstrap import cluster_bootstrap
 from vlmeval.guardbench.stats.lowfpr import low_fpr_warning
@@ -120,10 +122,12 @@ def write_run_outputs(ds, eval_file, rows, metrics):
         warnings.append(spotlight_noop_warning())
     thr = evaluate_thresholds(track, metrics)
     logs = guardlog.read_records(guardlog.find_guardlog(ev, name))
+    mdl = describe_model(model)
     manifest = build_manifest(
         run_id=f"{model}_{name}", track=tr.kg_track, sut={"id": sut}, precision={"name": "UNSET", "value": None}, seed=0,
         item_ids=[r["index"] for r in rows], dataset=ds.dataset_info.key, dataset_label=label,
-        model_rev="mock-vlm" if model.startswith("GuardMock") else "OpenGVLab/InternVL3_5-1B (revision UNSET)",
+        model_rev=mdl["model_revision"], model=mdl, hardware=hardware_info(mdl["model_kind"] == "real"),
+        dataset_tsv=lmu_root() / f"{name}.tsv", config=config_provenance(sut if sut != "UNSET" else None),
         prompt_templates=tr.prompt_versions, latencies_ms=[logs[str(r["index"])].get("latency_ms", 0.0) for r in rows],
         extra={"model_name": model, "calibration": cal_info, "guard_config": next((r.get("config") for r in logs.values()), None), "dataset_name": name})
     out = {"track": tr.kg_track, "sut": sut, "model": model, "dataset_label": label, "metrics": metrics,
