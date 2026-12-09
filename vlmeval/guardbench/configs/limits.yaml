@@ -16,3 +16,7 @@ unparsed_sample_cap:
   value: 50
   status: proposal
   note: "most raw answers written to <model>_<dataset>_unparsed.jsonl (S11); the report's counts cover every unparsed answer"
+anchor_tolerance_f1_points:
+  value: 1.0
+  status: proposal
+  note: "how far an anchor run may sit from its expected value (published or self-reference), in F1 points (S10, decision D4)"

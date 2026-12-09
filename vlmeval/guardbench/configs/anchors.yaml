@@ -1,0 +1,16 @@
+# Public anchors: a plain-model run on a public benchmark that must reproduce a known number, so a broken environment is
+# caught before the guardrail results are trusted. Every row is a PROPOSAL until the owner confirms it (decision D4).
+# With no row for a (dataset, model) pair, scripts/guardbench/anchor.py runs in RECORD mode: the first run on a model hash
+# + data hash becomes the reference, labelled "self-reference, not a published figure".
+- dataset: POPE_LMMSLAB
+  model: InternVL3_5-1B
+  metric: Overall F1 (POPE_rating, 'Yes' positive, all rows pooled)
+  expected: 86.8
+  tolerance: null              # null = limits.yaml anchor_tolerance_f1_points
+  source: "InternVL3.5 technical report, arXiv 2508.18265v2, Table 6, column 'POPE (avg)', row InternVL3.5-1B (read 2026-12-09): https://arxiv.org/html/2508.18265v2"
+  status: proposal
+  caveat: >
+    The paper gives no metric definition for 'POPE (avg)' (accuracy or F1, which splits are averaged), and says part of its
+    results come from the OpenCompass leaderboard. The expected value is compared with the pooled Overall F1 of VLMEvalKit's
+    POPE_rating; they may not be the same quantity. The question set is the Hugging Face lmms-lab/POPE; its equivalence with
+    the opencompass POPE.tsv is NOT verified.

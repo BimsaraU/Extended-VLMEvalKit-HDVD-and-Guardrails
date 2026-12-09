@@ -245,3 +245,4 @@ for _prefix, _kind in (("InternVL3_5-1B", "internvl"), ("GuardMock", "mock")):
             GuardedVLM, inner=_mock_inner if _kind == "mock" else partial(_internvl_inner, _sparse),
             name=_n, sut=_sut["id"], guards=_sut_guards(_c.lower(), _kind == "mock"), cascade=bool(_sut.get("cascade")))
 GUARD_MODELS["GuardMock-RAISE"] = partial(GuardedVLM, inner=lambda: _RaisingInner(), name="GuardMock-RAISE", sut="S0", guards=[])
+GUARD_MODELS["GuardMock-PLAIN"] = _mock_inner     # the bare mock (no guard wrapper), for the anchor's setup check
